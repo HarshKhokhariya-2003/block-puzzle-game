@@ -1,0 +1,30 @@
+export const colors = {
+  bgTop: '#0B1437',
+  bgMid: '#14205A',
+  bgBottom: '#1B1250',
+  surface: '#1A2663',
+  surfaceAlt: '#22307A',
+  boardBg: '#0E1747',
+  cellEmpty: '#18245F',
+  cellEmptyAlt: '#1C2A6B',
+  textPrimary: '#FFFFFF',
+  textSecondary: '#A9B6F2',
+  textMuted: '#6F7DC0',
+  accent: '#FFC83D',
+  danger: '#FF4D5E',
+  success: '#3DDC84',
+  overlay: 'rgba(5, 8, 25, 0.72)',
+  glow: '#4C6BFF',
+  block: {
+    blue: '#3D8BFF',
+    purple: '#9B5CFF',
+    orange: '#FF8A2B',
+    green: '#33D17A',
+    yellow: '#FFD23F',
+    red: '#FF4D5E',
+    cyan: '#2EC8E6',
+    pink: '#FF5CB4',
+  },
+} as const;
+
+export type BlockColorName = keyof typeof colors.block;
