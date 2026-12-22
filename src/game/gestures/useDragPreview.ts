@@ -1,20 +1,7 @@
-import { useEffect, useMemo } from 'react';
-import type { Board, Tray } from '../types/game.types';
 import { topLeftToGrid } from '../layout/coordinateUtils';
 import { animateTo, hidePreview } from '../animations/dragAnimations';
 import { DragPhase, type DragShared, type DragSettings, type SlotDragValues } from './drag.types';
-import { buildPlacementTables, floatingCenter, snapAnchor, tableIndex } from './dragMath';
-
-/**
- * Keeps the per-piece placement tables on the UI thread in sync with the real board and tray.
- * Computed with the engine once per move (3 pieces x <= 64 anchors), never during a drag.
- */
-export function usePlacementTables(board: Board, tray: Tray, shared: DragShared): void {
-  const tables = useMemo(() => buildPlacementTables(board, tray), [board, tray]);
-  useEffect(() => {
-    shared.tables.value = tables;
-  }, [tables, shared]);
-}
+import { floatingCenter, snapAnchor, tableIndex } from './dragMath';
 
 /**
  * UI-thread: recomputes the snapped cell for the current finger position and updates the ghost
@@ -42,17 +29,24 @@ export function updatePreview(v: SlotDragValues, shared: DragShared, slot: numbe
 
   const code = shared.tables.value[slot]?.[tableIndex(snap.row, snap.col)] ?? -1;
   const valid = code >= 0;
-  const changed = v.previewOn.value !== 1 || snap.row !== v.snapRow.value || snap.col !== v.snapCol.value;
-  if (changed) {
+  const entering = v.previewOn.value !== 1;
+  if (entering || snap.row !== v.snapRow.value || snap.col !== v.snapCol.value) {
     const { anim, drag } = settings;
+    const previous = entering ? -1 : shared.tables.value[slot]?.[tableIndex(v.snapRow.value, v.snapCol.value)] ?? -1;
     v.snapRow.value = snap.row;
     v.snapCol.value = snap.col;
     v.previewOn.value = 1;
-    shared.lineMask.value = valid ? code : 0;
-    animateTo(v.previewAlpha, 1, anim.previewFadeMs, motion);
-    animateTo(v.previewValid, valid ? 1 : 0, anim.previewFadeMs, motion);
-    animateTo(v.magnet, valid ? drag.magnetStrength : 0, anim.previewFadeMs, motion);
-    animateTo(shared.lineAlpha, valid && code > 0 ? 1 : 0, anim.lineFadeMs, motion);
+    if (entering) animateTo(v.previewAlpha, 1, anim.previewFadeMs, motion);
+    if (entering || valid !== (previous >= 0)) {
+      animateTo(v.previewValid, valid ? 1 : 0, anim.previewFadeMs, motion);
+      animateTo(v.magnet, valid ? drag.magnetStrength : 0, anim.previewFadeMs, motion);
+    }
+    const mask = valid ? code : 0;
+    const hadLines = shared.lineMask.value !== 0;
+    if (entering || hadLines !== (mask !== 0)) {
+      animateTo(shared.lineAlpha, mask !== 0 ? 1 : 0, anim.lineFadeMs, motion);
+    }
+    if (shared.lineMask.value !== mask) shared.lineMask.value = mask;
   }
   return valid ? DragPhase.ValidPreview : DragPhase.InvalidPreview;
 }

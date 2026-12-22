@@ -1,5 +1,5 @@
 import React from 'react';
-import { Group, LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
+import { Group, PaintStyle, Picture, Skia, TileMode, vec, type SkPicture } from '@shopify/react-native-skia';
 import { getBlockPalette } from './palette';
 import { blockMetrics, type BlockLook } from './renderingUtils';
 
@@ -7,80 +7,85 @@ export interface BlockProps extends BlockLook {
   /** Top-left of the block in canvas pixels. */
   x: number;
   y: number;
-  /** Side length of the block face. */
   size: number;
   colorIndex: number;
   opacity?: number;
 }
 
-/**
- * The one block design used everywhere (board, tray, drag preview, animations).
- * Layers, back to front: soft drop shadow, dark bottom edge, gradient face lit from the
- * top-left, thin inner border, and a glossy top-left highlight. Shadows are plain offset
- * translucent shapes (no blur) so they stay cheap on older GPUs.
- */
+const pictures = new Map<string, SkPicture>();
+const MAX_TILE_PICTURES = 96;
+
+/** Cache the immutable drawing commands across board cells, tray pieces, and drag copies. */
+export function getBlockPicture(size: number, colorIndex: number, look: BlockLook): SkPicture {
+  const m = blockMetrics(size, look);
+  const key = [size, colorIndex, m.radius, m.borderWidth, m.highlight, m.shadow].join(':');
+  const cached = pictures.get(key);
+  if (cached) return cached;
+
+  const palette = getBlockPalette(colorIndex);
+  const recorder = Skia.PictureRecorder();
+  const canvas = recorder.beginRecording();
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  const rounded = (x: number, y: number, width: number, height: number, radius: number) =>
+    Skia.RRectXY(Skia.XYWHRect(x, y, width, height), radius, radius);
+
+  if (m.shadow > 0) {
+    paint.setColor(Skia.Color(`rgba(0,0,0,${0.3 * m.shadow})`));
+    canvas.drawRRect(rounded(0, size * 0.07, size, size, m.radius), paint);
+  }
+  paint.setColor(Skia.Color(palette.dark));
+  canvas.drawRRect(rounded(0, 0, size, size, m.radius), paint);
+
+  paint.setShader(Skia.Shader.MakeLinearGradient(
+    vec(0, 0), vec(size * 0.55, m.faceHeight),
+    [Skia.Color(palette.light), Skia.Color(palette.base), Skia.Color(palette.dark)], [0, 0.68, 1], TileMode.Clamp,
+  ));
+  canvas.drawRRect(rounded(0, 0, size, m.faceHeight, m.radius), paint);
+  paint.setShader(null);
+
+  if (m.borderWidth > 0) {
+    paint.setColor(Skia.Color('rgba(255,255,255,0.16)'));
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(m.borderWidth);
+    canvas.drawRRect(rounded(
+      m.borderWidth / 2, m.borderWidth / 2, size - m.borderWidth, m.faceHeight - m.borderWidth,
+      Math.max(0, m.radius - m.borderWidth / 2),
+    ), paint);
+    paint.setStyle(PaintStyle.Fill);
+  }
+  if (m.highlight > 0) {
+    const bevel = size * 0.085;
+    paint.setShader(Skia.Shader.MakeLinearGradient(
+      vec(0, 0), vec(size, m.faceHeight),
+      [Skia.Color(`rgba(255,255,255,${0.42 * m.highlight})`), Skia.Color('#FFFFFF00'), Skia.Color('#080C291C')],
+      [0, 0.52, 1], TileMode.Clamp,
+    ));
+    paint.setStyle(PaintStyle.Stroke);
+    paint.setStrokeWidth(Math.max(1, size * 0.045));
+    canvas.drawRRect(rounded(bevel, bevel, size - bevel * 2, m.faceHeight - bevel * 2, m.radius * 0.65), paint);
+    paint.setStyle(PaintStyle.Fill);
+    paint.setShader(null);
+  }
+
+  const picture = recorder.finishRecordingAsPicture();
+  if (pictures.size >= MAX_TILE_PICTURES) {
+    const oldest = pictures.keys().next().value;
+    if (oldest !== undefined) pictures.delete(oldest);
+  }
+  pictures.set(key, picture);
+  return picture;
+}
+
+/** Tile art stays fixed while position, scale, and opacity are applied by the scene. */
 export const Block = React.memo(function BlockImpl({
-  x,
-  y,
-  size,
-  colorIndex,
-  opacity = 1,
-  radius,
-  borderWidth,
-  highlight,
-  shadow,
-  scale,
+  x, y, size, colorIndex, opacity = 1, scale = 1, ...look
 }: BlockProps) {
-  const p = getBlockPalette(colorIndex);
-  const m = blockMetrics(size, { radius, borderWidth, highlight, shadow, scale });
-  const half = size / 2;
+  const picture = getBlockPicture(size, colorIndex, look);
+  const offset = size * (1 - scale) / 2;
   return (
-    <Group
-      opacity={opacity}
-      transform={[
-        { translateX: x + half },
-        { translateY: y + half },
-        { scale: m.scale },
-        { translateX: -half },
-        { translateY: -half },
-      ]}
-    >
-      {m.shadow > 0 && (
-        <RoundedRect
-          x={0}
-          y={size * 0.07}
-          width={size}
-          height={size}
-          r={m.radius}
-          color={`rgba(0,0,0,${0.3 * m.shadow})`}
-        />
-      )}
-      <RoundedRect x={0} y={0} width={size} height={size} r={m.radius} color={p.dark} />
-      <RoundedRect x={0} y={0} width={size} height={m.faceHeight} r={m.radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(size * 0.7, m.faceHeight)} colors={[p.light, p.base]} />
-      </RoundedRect>
-      {m.borderWidth > 0 && (
-        <RoundedRect
-          x={m.borderWidth / 2}
-          y={m.borderWidth / 2}
-          width={size - m.borderWidth}
-          height={m.faceHeight - m.borderWidth}
-          r={Math.max(0, m.radius - m.borderWidth / 2)}
-          style="stroke"
-          strokeWidth={m.borderWidth}
-          color="rgba(255,255,255,0.16)"
-        />
-      )}
-      {m.highlight > 0 && (
-        <RoundedRect
-          x={size * 0.12}
-          y={size * 0.08}
-          width={size * 0.52}
-          height={size * 0.17}
-          r={size * 0.085}
-          color={`rgba(255,255,255,${0.4 * m.highlight})`}
-        />
-      )}
+    <Group opacity={opacity} transform={[{ translateX: x + offset }, { translateY: y + offset }, { scale }]}>
+      <Picture picture={picture} />
     </Group>
   );
 });

@@ -21,6 +21,8 @@ export const DraggableTrayPiece = React.memo(function DraggableTrayPieceImpl({ r
     <GestureDetector gesture={gesture}>
       <Animated.View
         style={[styles.slot, { left: rect.x, top: rect.y, width: rect.width, height: rect.height }]}
+        collapsable={false}
+        pointerEvents={present ? 'auto' : 'none'}
         accessible={present}
         accessibilityRole="adjustable"
         accessibilityLabel={`Block piece ${rect.slot + 1}`}

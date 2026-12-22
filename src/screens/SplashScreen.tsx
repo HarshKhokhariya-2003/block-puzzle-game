@@ -8,6 +8,7 @@ import { LogoMark } from '../components/common/LogoMark';
 import { FloatingBlocks } from '../components/common/FloatingBlocks';
 import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { colors, timings } from '../theme';
+import { cabinet } from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
@@ -47,6 +48,7 @@ export function SplashScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  track: { marginTop: 40, width: '46%', height: 8, borderRadius: 4, backgroundColor: colors.surface, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: colors.accent, borderRadius: 4 },
+  track: { marginTop: 36, width: '42%', height: 6, borderRadius: 3, backgroundColor: cabinet.inset, borderWidth: 1,
+    borderColor: cabinet.subtleEdge, overflow: 'hidden' },
+  fill: { height: '100%', backgroundColor: colors.accent, borderRadius: 3 },
 });

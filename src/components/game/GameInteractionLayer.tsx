@@ -1,153 +1,146 @@
-/* eslint-disable no-bitwise */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Canvas, Group } from '@shopify/react-native-skia';
-import type { Board, MoveResult, Tray } from '../../game/types/game.types';
+import { Canvas, Group, LinearGradient, RoundedRect, Skia, vec } from '@shopify/react-native-skia';
+import type { Board, MoveResult, MoveSuccess, Tray } from '../../game/types/game.types';
 import type { GameLayout } from '../../game/layout/boardLayout';
 import { computeTrayLayout } from '../../game/layout/trayLayout';
-import { BoardCanvas } from '../../game/rendering/BoardCanvas';
-import { TrayCanvas } from '../../game/rendering/TrayCanvas';
+import { BoardDrawing } from '../../game/rendering/BoardCanvas';
 import { FloatingBlock } from '../../game/rendering/FloatingBlock';
 import { AnimatedGhost } from '../../game/rendering/GhostPreview';
 import { LineHighlight } from '../../game/rendering/LineHighlight';
 import { useBlockDrag } from '../../game/gestures/useBlockDrag';
 import { useDragCoordinates } from '../../game/gestures/useDragCoordinates';
-import { usePlacementTables } from '../../game/gestures/useDragPreview';
+import { buildPlacementTables } from '../../game/gestures/dragMath';
 import { defaultDragConfig } from '../../game/gestures/dragConfig';
-import type { SlotDragValues } from '../../game/gestures/drag.types';
+import { pieceKey } from '../../game/gestures/pieceKey';
 import { useMotionEnabled } from '../../hooks/useMotionEnabled';
-import { useSettingsStore } from '../../store/settingsStore';
-import { lightImpact } from '../../services/haptics';
+import { playDropFeedback } from '../../hooks/useGameFeedback';
+import { LineClearReward } from './LineClearReward';
+import { HighScoreReward } from './HighScoreReward';
 import { DraggableTrayPiece } from './DraggableTrayPiece';
+import { describeMove } from '../../game/animations/animationManager';
+import { cabinet } from '../../theme/colors';
 
 interface Props {
   board: Board;
   tray: Tray;
   layout: GameLayout;
-  /** Engine phase is 'ready': the game accepts moves. */
   enabled: boolean;
   place: (slot: number, row: number, col: number) => MoveResult;
-  /** Offset of this component's top-left corner from the screen's, so the overlay can span the whole screen. */
   screenOffset: { x: number; y: number };
   lowEffects: boolean;
+  lastMove: MoveSuccess | null;
+  lastClear: MoveSuccess | null;
+  recordMove: number | null;
 }
 
-/**
- * Board + tray + drag overlay. The board and tray are measured (onLayout), the overlay is one
- * transparent full-screen Skia canvas that draws the line glow, ghost and floating piece from
- * shared values, and each tray slot has a pan gesture. Gameplay rules stay in the engine: this
- * layer only turns touches into `place(slot, row, col)` calls.
- */
-export function GameInteractionLayer({ board, tray, layout, enabled, place, screenOffset, lowEffects }: Props) {
-  const { width, height } = useWindowDimensions();
-  const motionEnabled = useMotionEnabled();
-  const { geometry, boardOrigin, onBoardLayout, onTrayLayout } = useDragCoordinates(layout, tray, defaultDragConfig);
-
-  // The floating copy of each piece keeps its own shape until it has finished landing, so a new
-  // tray can appear instantly underneath without changing the piece that is still bouncing.
-  const [floatPieces, setFloatPieces] = useState<Tray>(tray);
-  const trayRef = useRef(tray);
-  trayRef.current = tray;
-  // Slots whose floating copy is still finishing a landing keep showing the piece that landed.
-  const landing = useRef<boolean[]>([false, false, false]);
-  const syncFloats = useCallback(() => {
-    const latest = trayRef.current;
-    const idle = latest.map((_p, i) => !landing.current[i]);
-    setFloatPieces(prev => {
-      const next = latest.map((p, i) => (idle[i] ? p : (prev[i] ?? null)));
-      return next.length === prev.length && next.every((p, i) => p === prev[i]) ? prev : next;
-    });
-  }, []);
-  useEffect(syncFloats, [tray, syncFloats]);
-
-  const haptic = useCallback((_kind: 'land' | 'invalid') => {
-    if (useSettingsStore.getState().haptics) lightImpact();
-  }, []);
-
-  const drag = useBlockDrag({
-    geometry,
-    enabled,
-    motionEnabled,
-    place,
-    haptic,
-    onSlotIdle: syncFloats,
-    landing,
-  });
-  usePlacementTables(board, tray, drag.shared);
-
-  // A slot may only be picked up once its floating copy is the tray's current piece.
-  const floatReady = drag.shared.floatReady;
+/** Publishes gesture targets after Skia commits the board and tray together. */
+function ScenePresentation({ move, onPresented }: {
+  move: MoveSuccess | null;
+  onPresented: (slot: number, pieceId: number, gameOver: boolean) => void;
+}) {
   useEffect(() => {
-    let mask = 0;
-    tray.forEach((p, i) => {
-      if (floatPieces[i] === p) mask |= 1 << i;
-    });
-    floatReady.value = mask;
-  }, [tray, floatPieces, floatReady]);
+    // The Skia reconciler queues its redraw after the commit. Keep the previous frame intact
+    // until then, rather than hiding the float as soon as the engine accepts the move.
+    const frame = requestAnimationFrame(() => onPresented(move?.slot ?? -1, pieceKey(move?.piece), move?.gameOver ?? false));
+    return () => cancelAnimationFrame(frame);
+  }, [move, onPresented]);
+  return null;
+}
 
+/** Board, tray, and floating piece share one Skia scene so a move is presented in one frame. */
+export function GameInteractionLayer({ board, tray, layout, enabled, place, screenOffset, lowEffects, lastMove, lastClear, recordMove }: Props) {
+  const { width, height } = useWindowDimensions();
+  const motion = useMotionEnabled();
+  const { geometry, boardOrigin, trayOrigin, onBoardLayout, onTrayLayout } = useDragCoordinates(layout, tray, defaultDragConfig);
+  const tables = useMemo(() => buildPlacementTables(board, tray), [board, tray]);
+  const drag = useBlockDrag({ geometry, tables, enabled, motionEnabled: motion, place, onDrop: playDropFeedback });
+
+  const animation = useMemo(() => lastMove && describeMove(lastMove, recordMove), [lastMove, recordMove]);
+  const showRecord = animation?.events.includes('HIGH_SCORE_REACHED');
+  const clear = useMemo(() => lastClear ? {
+    key: lastClear.state.moveCount, result: lastClear, motion,
+  } : null, [lastClear, motion]);
+  const boardClip = useMemo(
+    () => Skia.XYWHRect(boardOrigin.x, boardOrigin.y, layout.boardSize, layout.boardSize),
+    [boardOrigin, layout.boardSize],
+  );
   const slotRects = useMemo(() => computeTrayLayout(layout), [layout]);
+  const shelfWidth = layout.slotWidth * slotRects.length - 4;
+  const shelfY = layout.trayHeight * 0.05;
+  const shelfHeight = layout.trayHeight * 0.83;
+  const joinY = boardOrigin.y + layout.boardSize - 22;
+  const joinHeight = trayOrigin.y + shelfY + 22 - joinY;
 
   return (
-    <View style={styles.fill}>
-      <View
-        onLayout={onBoardLayout}
-        style={[styles.board, { width: layout.boardSize, height: layout.boardSize, marginBottom: layout.gap }]}
-      >
-        <BoardCanvas board={board} layout={layout} simple={lowEffects} />
-      </View>
-      <View onLayout={onTrayLayout} style={[styles.tray, { width: layout.slotWidth * slotRects.length, height: layout.trayHeight }]}>
-        <TrayCanvas tray={tray} layout={layout} simple={lowEffects} hiddenKeys={drag.shared.hiddenKeys} />
+    <View style={[styles.fill, { paddingTop: layout.gap }]}>
+      <View collapsable={false} onLayout={onBoardLayout} style={[styles.anchor, {
+        width: layout.boardSize, height: layout.boardSize, marginBottom: Math.round(layout.gap * 0.35),
+      }]} />
+      <View collapsable={false} onLayout={onTrayLayout} style={[styles.anchor, {
+        width: layout.slotWidth * slotRects.length, height: layout.trayHeight,
+      }]}>
         {slotRects.map(rect => (
-          <DraggableTrayPiece
-            key={rect.slot}
-            rect={rect}
-            gesture={drag.gestures[rect.slot] as (typeof drag.gestures)[number]}
-            present={tray[rect.slot] != null}
-          />
+          <DraggableTrayPiece key={rect.slot} rect={rect} gesture={drag.gestures[rect.slot]!}
+            present={tray[rect.slot] != null} />
         ))}
       </View>
-      <Canvas
-        pointerEvents="none"
-        style={[styles.overlay, { left: -screenOffset.x, top: -screenOffset.y, width, height }]}
-      >
+      <Canvas pointerEvents="none" style={[styles.canvas, { left: -screenOffset.x, top: -screenOffset.y, width, height }]}>
         <Group transform={[{ translateX: screenOffset.x }, { translateY: screenOffset.y }]}>
-          <LineHighlight shared={drag.shared} layout={layout} boardX={boardOrigin.x} boardY={boardOrigin.y} />
-          {floatPieces.map((piece, i) =>
-            piece ? (
-              <AnimatedGhost
-                key={`g${i}`}
-                slot={i}
-                piece={piece}
-                values={drag.slots[i] as SlotDragValues}
-                shared={drag.shared}
-                cell={layout.cell}
-                blockGap={layout.blockGap}
-              />
-            ) : null,
+          {joinHeight > 0 && layout.boardSize > 24 && (
+            <RoundedRect x={boardOrigin.x + 10} y={joinY} width={layout.boardSize - 20} height={joinHeight} r={12}>
+              <LinearGradient start={vec(0, joinY)} end={vec(0, joinY + joinHeight)}
+                colors={[cabinet.bottomLip, '#263653', '#172238']} positions={[0, 0.52, 1]} />
+            </RoundedRect>
           )}
-          {floatPieces.map((piece, i) =>
-            piece ? (
-              <FloatingBlock
-                key={`f${i}`}
-                slot={i}
-                piece={piece}
-                values={drag.slots[i] as SlotDragValues}
-                shared={drag.shared}
-                cell={layout.cell}
-                blockGap={layout.blockGap}
-                simple={lowEffects}
-              />
-            ) : null,
-          )}
+          <Group transform={[{ translateX: boardOrigin.x }, { translateY: boardOrigin.y }]}>
+            <BoardDrawing board={board} layout={layout} simple={lowEffects} clear={clear}
+              landing={animation?.events.includes('BLOCK_PLACED') ? animation.move : null}
+              record={animation?.events.includes('HIGH_SCORE_REACHED') ? animation.move : null} motion={motion} />
+          </Group>
+          <Group transform={[{ translateX: trayOrigin.x }, { translateY: trayOrigin.y }]}>
+            <RoundedRect x={2} y={shelfY + 5} width={shelfWidth} height={shelfHeight} r={17} color={cabinet.bottomLip} />
+            <RoundedRect x={2} y={shelfY} width={shelfWidth} height={shelfHeight} r={17}>
+              <LinearGradient start={vec(0, shelfY)} end={vec(0, shelfY + shelfHeight)}
+                colors={['#11192D', '#202B47', '#283552']} positions={[0, 0.6, 1]} />
+            </RoundedRect>
+            <RoundedRect x={2.5} y={shelfY + 0.5} width={shelfWidth - 1} height={shelfHeight - 1} r={17}
+              color={cabinet.subtleEdge} style="stroke" strokeWidth={1} />
+            {slotRects.slice(1).map(rect => (
+              <RoundedRect key={rect.slot} x={rect.x - 0.5} y={shelfY + shelfHeight * 0.2}
+                width={1} height={shelfHeight * 0.6} r={0.5} color="#7287B029" />
+            ))}
+          </Group>
+          <Group clip={boardClip}>
+            <LineHighlight shared={drag.shared} layout={layout} boardX={boardOrigin.x} boardY={boardOrigin.y} />
+            {tray.map((piece, slot) => piece && (
+              <AnimatedGhost key={`ghost:${slot}:${pieceKey(piece)}`} slot={slot} pieceId={pieceKey(piece)} piece={piece}
+                values={drag.slots[slot]!} shared={drag.shared} cell={layout.cell} blockGap={layout.blockGap} />
+            ))}
+          </Group>
+          {tray.map((piece, slot) => piece && (
+            <FloatingBlock key={`floating:${slot}:${pieceKey(piece)}`} slot={slot} pieceId={pieceKey(piece)} piece={piece}
+              values={drag.slots[slot]!} shared={drag.shared} cell={layout.cell} blockGap={layout.blockGap}
+              trayGeometry={geometry.slots[slot]!} simple={lowEffects} />
+          ))}
         </Group>
+        <ScenePresentation move={lastMove} onPresented={drag.onScenePresented} />
       </Canvas>
+      {!showRecord && animation?.events.includes('COMBO_TRIGGERED') && (
+        <LineClearReward key={animation.move.state.moveCount} lines={animation.move.linesCleared}
+          points={animation.move.points.total} combo={animation.move.combo.after}
+          centerY={boardOrigin.y + layout.boardSize / 2} boardSize={layout.boardSize} motion={motion} lowEffects={lowEffects} />
+      )}
+      {animation && showRecord && (
+        <HighScoreReward key={`high-score:${animation.move.state.moveCount}`} boardSize={layout.boardSize}
+          centerY={boardOrigin.y + layout.boardSize / 2} motion={motion} lowEffects={lowEffects} move={animation.move} />
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, justifyContent: 'center' },
-  board: { alignSelf: 'center' },
-  tray: { alignSelf: 'center' },
-  overlay: { position: 'absolute' },
+  fill: { flex: 1 },
+  anchor: { alignSelf: 'center' },
+  canvas: { position: 'absolute' },
 });

@@ -18,8 +18,6 @@ export interface AnimationConfig {
   readonly shakeAmplitude: number;
   /** Peak scale of the landing bounce. */
   readonly landBounceScale: number;
-  /** Input lock after a placement that cleared lines (ms). */
-  readonly clearLockMs: number;
   /** Fade of the line-clear / prediction glow (ms). */
   readonly lineFadeMs: number;
 }
@@ -34,7 +32,6 @@ export const defaultAnimationConfig: AnimationConfig = {
   shakeMs: 180,
   shakeAmplitude: 0.14,
   landBounceScale: 1.08,
-  clearLockMs: 160,
   lineFadeMs: 120,
 };
 

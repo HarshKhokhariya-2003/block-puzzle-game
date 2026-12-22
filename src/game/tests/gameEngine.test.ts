@@ -60,7 +60,8 @@ describe('executeMove: valid moves', () => {
     const state = makeState(rows, [piece('line2_90'), piece('dot_0'), piece('dot_0')]);
     const r = ok(state, 0, 0, 7);
     expect(r.clearedRows).toEqual([0, 1]);
-    expect(r.points.total).toBe(2 + 30);
+    expect(r.combo.after).toBe(2); // two lines at once from a fresh chain is combo 2, so x2
+    expect(r.points.total).toBe(2 + 30 * 2);
   });
 
   it('triple line clear scores 60 and four lines scale up', () => {
@@ -69,7 +70,7 @@ describe('executeMove: valid moves', () => {
     expect(three.points.lineBonus).toBe(60);
     const four = ok(makeState(rows, [piece('line4_90'), null, null]), 0, 0, 7);
     expect(four.points.lineBonus).toBe(100);
-    expect(four.points.total).toBe(4 + 100);
+    expect(four.points.total).toBe(4 + 100 * 4); // four lines from a fresh chain is combo 4, so x4
   });
 
   it('intersecting row and column: two lines, 15 unique cells', () => {
@@ -80,7 +81,7 @@ describe('executeMove: valid moves', () => {
     expect(r.clearedCols).toEqual([7]);
     expect(r.linesCleared).toBe(2);
     expect(r.clearedCells).toHaveLength(15);
-    expect(r.points.total).toBe(1 + 30);
+    expect(r.points.total).toBe(1 + 30 * 2);
     expect(r.state.board.flat().every(c => c === null)).toBe(true);
   });
 
@@ -110,6 +111,23 @@ describe('executeMove: combo', () => {
     r = ok(state, 2, 0, 7);
     expect(r.combo.after).toBe(3);
     expect(r.state.maxCombo).toBe(3);
+  });
+
+  it('the combo grows by the lines cleared: 1 line, 1 line, then 2 lines at once gives 1, 2, 4', () => {
+    let state = makeState(row0, [piece('dot_0'), null, null]);
+    let r = ok(state, 0, 0, 7);
+    expect(r.combo.after).toBe(1);
+
+    state = { ...r.state, board: makeState(row1, []).board, tray: [piece('dot_0'), null, null] };
+    r = ok(state, 0, 1, 7);
+    expect(r.combo.after).toBe(2);
+
+    const twoRows = withRow(withRow(emptyRows(), 0, '111111..'), 1, '111111..');
+    state = { ...r.state, board: makeState(twoRows, []).board, tray: [piece('sq2_0'), null, null] };
+    r = ok(state, 0, 0, 6);
+    expect(r.linesCleared).toBe(2);
+    expect(r.combo).toMatchObject({ after: 4, multiplier: 4 });
+    expect(r.points.lineBonus).toBe(30);
   });
 
   it('resets when a placement clears nothing but keeps maxCombo', () => {

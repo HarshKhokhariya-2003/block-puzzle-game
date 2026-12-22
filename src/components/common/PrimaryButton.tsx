@@ -2,6 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { colors, radii, shadows, spacing, springs, typography } from '../../theme';
+import { cabinet } from '../../theme/colors';
+import { useMotionEnabled } from '../../hooks/useMotionEnabled';
 
 type Props = {
   label: string;
@@ -13,16 +15,18 @@ type Props = {
 
 export function PrimaryButton({ label, onPress, variant = 'primary', disabled, style }: Props) {
   const scale = useSharedValue(1);
+  const motion = useMotionEnabled();
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const primary = variant === 'primary';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      onPressIn={() => (scale.value = withSpring(0.94, springs.press))}
-      onPressOut={() => (scale.value = withSpring(1, springs.release))}
+      onPressIn={() => (scale.value = motion ? withSpring(0.97, springs.press) : 1)}
+      onPressOut={() => (scale.value = motion ? withSpring(1, springs.release) : 1)}
     >
       <Animated.View
         style={[
@@ -48,9 +52,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 5,
     ...shadows.soft,
   },
-  primary: { backgroundColor: colors.block.orange, borderBottomColor: '#C25E0F' },
-  secondary: { backgroundColor: colors.surfaceAlt, borderBottomColor: colors.surface },
+  primary: { backgroundColor: cabinet.buttonFace, borderTopWidth: 1, borderTopColor: cabinet.buttonLight, borderBottomColor: cabinet.buttonLip },
+  secondary: { backgroundColor: colors.surfaceAlt, borderTopWidth: 1, borderTopColor: cabinet.edge, borderBottomColor: cabinet.inset },
   disabled: { opacity: 0.45 },
-  label: { color: colors.textPrimary, fontSize: typography.size.lg, fontWeight: '900', letterSpacing: 0.5 },
-  labelSecondary: { color: colors.textSecondary },
+  label: { color: cabinet.buttonInk, fontSize: typography.size.lg, fontWeight: '900', letterSpacing: 0.5 },
+  labelSecondary: { color: colors.textPrimary },
 });

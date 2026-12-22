@@ -4,12 +4,10 @@
  * placement tables used for validation and line prediction. No React, no Reanimated, so it is
  * unit-testable and safe to call from the UI thread (functions are worklets).
  *
- * Game rules are NOT re-implemented here: legality and completed lines come from the engine
- * (`checkPlacement`, `placeShape`, `findCompleteLines`) when a table is built.
+ * The preview uses the engine's placement validation and precomputes line masks without mutating the board.
  */
 import { BOARD_SIZE } from '../engine/config';
-import { checkPlacement, placeShape } from '../engine/placement';
-import { findCompleteLines } from '../engine/lineClear';
+import { checkPlacement } from '../engine/placement';
 import type { Board, Piece } from '../types/game.types';
 import type { DragConfig } from './dragConfig';
 import type { PlacementTable, SnapResult } from './drag.types';
@@ -103,26 +101,65 @@ export const decodeLineMask = (mask: number): { rows: number[]; cols: number[] }
 
 const NO_TABLE: PlacementTable = new Array<number>(BOARD_SIZE * BOARD_SIZE).fill(-1);
 
+function countOpenCells(board: Board) {
+  const rows = new Uint8Array(BOARD_SIZE);
+  const cols = new Uint8Array(BOARD_SIZE);
+  let existing = 0;
+  for (let row = 0; row < BOARD_SIZE; row++) {
+    for (let col = 0; col < BOARD_SIZE; col++) {
+      if (board[row]?.[col] === null) {
+        rows[row]!++;
+        cols[col]!++;
+      }
+    }
+  }
+  for (let i = 0; i < BOARD_SIZE; i++) {
+    if (rows[i] === 0) existing |= 1 << i;
+    if (cols[i] === 0) existing |= 1 << (i + BOARD_SIZE);
+  }
+  return { rows, cols, existing };
+}
+
+function lineMasks(open: Uint8Array, fill: Uint8Array, offset: number) {
+  const masks = new Uint16Array(BOARD_SIZE - fill.length + 1);
+  for (let anchor = 0; anchor < masks.length; anchor++) {
+    for (let i = 0; i < fill.length; i++) {
+      if (open[anchor + i] === fill[i]) masks[anchor]! |= 1 << (anchor + i + offset);
+    }
+  }
+  return masks;
+}
+
 /**
- * Validity + completed-line mask for every anchor of a piece on the current board. Computed with
- * the engine once per move (not per frame); the gesture then does O(1) lookups on the UI thread.
+ * Validity + completed-line mask for every anchor. Once the engine confirms a position is free,
+ * a line clears exactly when that shape supplies the number of empty cells in the line.
  */
-export function buildPlacementTable(board: Board, piece: Piece | null): PlacementTable {
+function buildTable(board: Board, piece: Piece | null, open: ReturnType<typeof countOpenCells>): PlacementTable {
   if (!piece) return NO_TABLE;
   const { shape } = piece;
   const table = new Array<number>(BOARD_SIZE * BOARD_SIZE).fill(-1);
+  const fillRows = new Uint8Array(shape.height);
+  const fillCols = new Uint8Array(shape.width);
+  for (const [row, col] of shape.cells) {
+    fillRows[row]!++;
+    fillCols[col]!++;
+  }
+  const rowMasks = lineMasks(open.rows, fillRows, 0);
+  const colMasks = lineMasks(open.cols, fillCols, BOARD_SIZE);
   for (let row = 0; row <= BOARD_SIZE - shape.height; row++) {
     for (let col = 0; col <= BOARD_SIZE - shape.width; col++) {
       if (checkPlacement(board, shape, row, col) !== 'ok') continue;
-      const placed = placeShape(board, shape, row, col, piece.color);
-      if (!placed.ok) continue;
-      const { rows, cols } = findCompleteLines(placed.board);
-      table[row * BOARD_SIZE + col] = encodeLines(rows, cols);
+      table[row * BOARD_SIZE + col] = open.existing | rowMasks[row]! | colMasks[col]!;
     }
   }
   return table;
 }
 
+export function buildPlacementTable(board: Board, piece: Piece | null): PlacementTable {
+  return buildTable(board, piece, countOpenCells(board));
+}
+
 export function buildPlacementTables(board: Board, tray: ReadonlyArray<Piece | null>): PlacementTable[] {
-  return tray.map(p => buildPlacementTable(board, p));
+  const open = countOpenCells(board);
+  return tray.map(p => buildTable(board, p, open));
 }

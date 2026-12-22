@@ -10,6 +10,20 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
+jest.mock('../services/audio', () => ({
+  playEffect: jest.fn(),
+  setMusicEnabled: jest.fn(),
+  stopEffects: jest.fn(),
+}));
+jest.mock('../services/haptics', () => ({ playHaptic: jest.fn() }));
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
+import { STORAGE_KEYS } from '../constants';
+import { playDropFeedback } from '../hooks/useGameFeedback';
+import { playEffect } from '../services/audio';
+import { playHaptic } from '../services/haptics';
+import { readSavedGame } from '../services/persistence/savedGame';
 import { useGameStore } from '../store/gameStore';
 import { useStatsStore, defaultStats } from '../store/statsStore';
 import { useSettingsStore, defaultSettings } from '../store/settingsStore';
@@ -17,6 +31,63 @@ import { formatDuration } from '../utils/format';
 import { boardFromRows } from '../game/engine';
 import { requireShape } from '../game/shapes/registry';
 import { ISOLATED_HOLES } from '../game/tests/helpers';
+
+describe('game feedback', () => {
+  const originalAppState = AppState.currentState;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    AppState.currentState = 'active';
+    useSettingsStore.getState().resetSettings();
+    await useSettingsStore.persist.rehydrate();
+    useStatsStore.setState(defaultStats);
+  });
+
+  afterEach(() => {
+    AppState.currentState = originalAppState;
+  });
+
+  it('applies sound and haptic preferences independently and restores them from storage', async () => {
+    useSettingsStore.getState().setSetting('sound', false);
+    await useSettingsStore.persist.rehydrate();
+    playDropFeedback('invalid');
+    expect(playEffect).not.toHaveBeenCalled();
+    expect(playHaptic).toHaveBeenCalledWith('invalid');
+
+    jest.clearAllMocks();
+    const { setSetting } = useSettingsStore.getState();
+    setSetting('sound', true);
+    setSetting('haptics', false);
+    await useSettingsStore.persist.rehydrate();
+    playDropFeedback('invalid');
+    expect(playEffect).toHaveBeenCalledWith('invalid');
+    expect(playHaptic).not.toHaveBeenCalled();
+  });
+
+  it('ignores drops while the app is backgrounded', () => {
+    AppState.currentState = 'background';
+    playDropFeedback('invalid');
+    expect(playEffect).not.toHaveBeenCalled();
+    expect(playHaptic).not.toHaveBeenCalled();
+  });
+
+  it('plays one matching cue for a placement, a clear and a consecutive clear', () => {
+    const dot = { shape: requireShape('dot_0'), color: 1 };
+    const game = useGameStore.getState();
+    game.startNewGame('classic', 42);
+    useGameStore.setState({
+      board: boardFromRows(['0000000.', '0000000.', ...Array<string>(6).fill('........')]),
+      tray: [dot, dot, dot],
+    });
+    for (const [slot, row, col] of [[0, 2, 0], [1, 0, 7], [2, 1, 7]] as const) {
+      const result = game.placeBlock(slot, row, col);
+      if (!result.ok) throw new Error('Expected legal move');
+      playDropFeedback(result);
+    }
+    expect(jest.mocked(playEffect).mock.calls).toEqual([['place'], ['clear'], ['combo']]);
+    expect(jest.mocked(playHaptic).mock.calls).toEqual([['place'], ['clear'], ['combo']]);
+  });
+});
 
 describe('game store', () => {
   beforeEach(() => useStatsStore.setState(defaultStats));
@@ -42,6 +113,87 @@ describe('game store', () => {
     expect(useGameStore.getState().moveCount).toBe(1);
     expect(useGameStore.getState().score).toBeGreaterThan(0);
     expect(useGameStore.getState().lastMove).toBe(good);
+  });
+
+  it('publishes a cleared board and its animation data together and keeps the clear through the next move', () => {
+    const dot = { shape: requireShape('dot_0'), color: 1 };
+    useGameStore.getState().startNewGame('classic', 12);
+    useGameStore.setState({
+      board: boardFromRows(['0000000.', ...Array<string>(7).fill('........')]),
+      tray: [dot, dot, dot],
+    });
+    const updates: ReturnType<typeof useGameStore.getState>[] = [];
+    const unsubscribe = useGameStore.subscribe(state => updates.push(state));
+    try {
+      const clear = useGameStore.getState().placeBlock(0, 0, 7);
+      expect(clear).toMatchObject({ ok: true, linesCleared: 1 });
+      expect(updates).toHaveLength(1);
+      expect(updates[0]?.board[0]?.every(cell => cell === null)).toBe(true);
+      expect(updates[0]?.lastClear).toBe(clear);
+      const next = useGameStore.getState().placeBlock(1, 0, 0);
+      expect(updates).toHaveLength(2);
+      expect(updates[1]?.lastMove).toBe(next);
+      expect(updates[1]?.lastClear).toBe(clear);
+      useGameStore.getState().resetGame();
+      expect(useGameStore.getState().lastClear).toBeNull();
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('celebrates crossing an established best only once per run', () => {
+    useStatsStore.setState({ ...defaultStats, bestScore: 1 });
+    useGameStore.getState().startNewGame('classic', 18);
+    const dot = { shape: requireShape('dot_0'), color: 1 };
+    useGameStore.setState({ tray: [dot, dot, dot] });
+
+    useGameStore.getState().placeBlock(0, 0, 0);
+    expect(useGameStore.getState().recordMove).toBeNull();
+    useGameStore.getState().placeBlock(1, 0, 1);
+    expect(useGameStore.getState().recordMove).toBe(2);
+    useGameStore.getState().placeBlock(2, 0, 2);
+    expect(useGameStore.getState().recordMove).toBe(2);
+    expect(useGameStore.getState().bestScore).toBe(3);
+
+    useGameStore.getState().resetGame();
+    expect(useGameStore.getState().recordMove).toBeNull();
+  });
+
+  it('restores a saved board, tray and random state after a cold start', async () => {
+    const game = useGameStore.getState();
+    game.startNewGame('classic', 42);
+    const moved = game.placeBlock(0, 0, 0);
+    expect(moved.ok).toBe(true);
+    game.pauseGame();
+    const before = useGameStore.getState();
+    expect(before.savedGame?.state.phase).toBe('ready');
+
+    useGameStore.setState({ savedGame: null, savedGameReady: false, score: 0 });
+    await game.loadSavedGame();
+    expect(game.continueSavedGame()).toBe(true);
+    const restored = useGameStore.getState();
+    expect(restored).toMatchObject({
+      board: before.board, tray: before.tray, score: before.score, moveCount: before.moveCount,
+      rngState: before.rngState, recentShapeIds: before.recentShapeIds, phase: 'ready',
+      lastMove: null, lastClear: null,
+    });
+    expect(restored.tray[1]?.shape).toBe(before.tray[1]?.shape);
+  });
+
+  it('ignores damaged saves and removes a finished game from storage', async () => {
+    const game = useGameStore.getState();
+    game.startNewGame('classic', 50);
+    useGameStore.setState({
+      board: boardFromRows(ISOLATED_HOLES),
+      tray: [{ shape: requireShape('dot_0'), color: 1 }, { shape: requireShape('sq2_0'), color: 2 }, null],
+    });
+    expect(game.placeBlock(0, 0, 0)).toMatchObject({ ok: true, gameOver: true });
+    expect(useGameStore.getState().newBest).toBe(true);
+    expect(await readSavedGame()).toBeNull();
+    expect(game.continueSavedGame()).toBe(false);
+    await AsyncStorage.setItem(STORAGE_KEYS.game, '{invalid');
+    expect(await readSavedGame()).toBeNull();
+    await AsyncStorage.removeItem(STORAGE_KEYS.game);
   });
 
   it('pause blocks moves and resume restores them', () => {

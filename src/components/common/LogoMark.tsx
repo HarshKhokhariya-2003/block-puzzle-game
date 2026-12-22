@@ -56,6 +56,8 @@ const styles = StyleSheet.create({
   tile: {
     borderBottomWidth: 5,
     borderBottomColor: 'rgba(0,0,0,0.28)',
+    borderTopWidth: 2,
+    borderTopColor: '#FFFFFF66',
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 6,
@@ -65,5 +67,5 @@ const styles = StyleSheet.create({
   },
   shine: { height: '32%', width: '100%', backgroundColor: 'rgba(255,255,255,0.28)' },
   word: { fontSize: typography.size.logo, fontWeight: '900', color: colors.textPrimary, letterSpacing: 4, lineHeight: 54 },
-  word2: { color: colors.block.orange },
+  word2: { color: colors.accent },
 });

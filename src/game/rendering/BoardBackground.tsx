@@ -1,6 +1,6 @@
 import React from 'react';
 import { LinearGradient, RoundedRect, vec } from '@shopify/react-native-skia';
-import { colors } from '../../theme';
+import { cabinet, colors } from '../../theme/colors';
 
 interface Props {
   size: number;
@@ -12,19 +12,15 @@ export const BoardBackground = React.memo(function BoardBackgroundImpl({ size, r
   return (
     <>
       <RoundedRect x={0} y={0} width={size} height={size} r={radius}>
-        <LinearGradient start={vec(0, 0)} end={vec(0, size)} colors={[colors.surfaceAlt, colors.boardBg]} />
+        <LinearGradient start={vec(0, 0)} end={vec(size * 0.34, size)}
+          colors={[cabinet.edge, colors.surfaceAlt, cabinet.bottomLip]} positions={[0, 0.33, 1]} />
       </RoundedRect>
       <RoundedRect
-        x={1}
-        y={1}
-        width={size - 2}
-        height={size - 2}
-        r={radius}
-        style="stroke"
-        strokeWidth={2}
-        color="rgba(255,255,255,0.12)"
-      />
-      <RoundedRect x={radius * 0.5} y={2} width={size - radius} height={2} r={1} color="rgba(255,255,255,0.10)" />
+        x={3} y={3} width={size - 6} height={size - 7} r={Math.max(0, radius - 3)}>
+        <LinearGradient start={vec(0, 2)} end={vec(0, size)}
+          colors={['#293856', '#172138', '#1C2742']} />
+      </RoundedRect>
+      <RoundedRect x={radius} y={2} width={size - radius * 2} height={1} r={0.5} color="#D4E1FF50" />
     </>
   );
 });

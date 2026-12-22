@@ -24,7 +24,8 @@ export interface MoveScore {
 /**
  * Scores one placement.
  * - Every placed cell scores `cellPoints`.
- * - If at least one line cleared, the combo counter goes up by one and the line bonus is
+ * - If at least one line cleared, the combo counter goes up by the number of lines cleared
+ *   (1 line, then 1 line, then 2 lines at once gives combo 1, 2, 4) and the line bonus is
  *   multiplied by the new combo value. If nothing cleared, the combo resets to 0.
  */
 export function scoreMove(
@@ -35,7 +36,7 @@ export function scoreMove(
 ): MoveScore {
   const cellPoints = placedCellCount * cfg.cellPoints;
   const cleared = linesCleared > 0;
-  const comboAfter = cleared ? comboBefore + 1 : 0;
+  const comboAfter = cleared ? comboBefore + linesCleared : 0;
   const multiplier = cleared ? comboMultiplier(comboAfter, cfg) : 1;
   const lineBonus = lineClearBonus(linesCleared, cfg);
   return {

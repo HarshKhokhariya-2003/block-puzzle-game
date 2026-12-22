@@ -5,6 +5,7 @@ import { Canvas } from '@shopify/react-native-skia';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
 import { GameBackground } from '../components/game/GameBackground';
+import { GameOverOverlay } from '../components/modals/GameOverOverlay';
 import { GameHUD } from '../components/game/GameHUD';
 import { PrimaryButton } from '../components/common/PrimaryButton';
 import { BoardCanvas } from '../game/rendering/BoardCanvas';
@@ -14,8 +15,13 @@ import type { PreviewState } from '../game/rendering/GhostPreview';
 import { BOARD_PRESETS } from '../game/rendering/devPresets';
 import { BLOCK_PALETTES } from '../game/rendering/palette';
 import { computeGameLayout } from '../game/layout/boardLayout';
-import { SHAPES } from '../game/shapes/registry';
+import { requireShape, SHAPES } from '../game/shapes/registry';
 import { checkPlacement } from '../game/engine/placement';
+import { boardFromRows, createNewGame, executeMove } from '../game/engine';
+import { LineClearReward } from '../components/game/LineClearReward';
+import { HighScoreReward } from '../components/game/HighScoreReward';
+import type { MoveSuccess } from '../game/types/game.types';
+import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { colors, radii, spacing } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DevPreview'>;
@@ -42,7 +48,12 @@ export function DevPreviewScreen({ navigation }: Props) {
   const [combo, setCombo] = useState(0);
   const [moveKey, setMoveKey] = useState(0);
   const [gain, setGain] = useState(0);
+  const [showResults, setShowResults] = useState(false);
+  const [recordMove, setRecordMove] = useState<number | null>(null);
   const [simple, setSimple] = useState(false);
+  const [reduceDemoMotion, setReduceDemoMotion] = useState(false);
+  const [clearDemo, setClearDemo] = useState<MoveSuccess | null>(null);
+  const motion = useMotionEnabled() && !reduceDemoMotion;
 
   const board = useMemo(() => (BOARD_PRESETS[presetIdx] ?? BOARD_PRESETS[0]!).build(), [presetIdx]);
   const shape = SHAPES[shapeIdx] ?? SHAPES[0]!;
@@ -60,6 +71,29 @@ export function DevPreviewScreen({ navigation }: Props) {
     setScore(s => s + n);
     setGain(n);
     setMoveKey(k => k + 1);
+  };
+
+  const previewClear = (kind: 'placement' | 'row' | 'column' | 'cross' | 'triple' | 'quad' | 'record') => {
+    const state = createNewGame(42);
+    const square = kind === 'triple' || kind === 'quad';
+    const horizontal = square ? [3, 4] : kind === 'row' || kind === 'cross' || kind === 'record' ? [3] : [];
+    const vertical = kind === 'quad' ? [3, 4] : kind === 'column' || kind === 'cross' || kind === 'triple' ? [3] : [];
+    const demoBoard = boardFromRows(Array.from({ length: 8 }, (_row, row) =>
+      Array.from({ length: 8 }, (_col, col) => {
+        const covered = row === 3 && col === 3 || square && row >= 3 && row <= 4 && col >= 3 && col <= 4;
+        return !covered && (horizontal.includes(row) || vertical.includes(col)) ? String((row + col) % 8) : '.';
+      }).join('')));
+    const result = executeMove({
+      ...state, board: demoBoard, score, combo, moveCount: moveKey,
+      tray: [{ shape: requireShape(square ? 'sq2_0' : 'dot_0'), color: 3 }, null, null],
+    }, 0, 3, 3);
+    if (!result.ok) return;
+    setClearDemo(result);
+    setCombo(result.combo.after);
+    if (kind === 'record') setRecordMove(result.state.moveCount);
+    setScore(result.state.score);
+    setGain(kind === 'placement' ? result.points.total : 0);
+    setMoveKey(result.state.moveCount);
   };
 
   return (
@@ -135,19 +169,51 @@ export function DevPreviewScreen({ navigation }: Props) {
 
         {tab === 'Score' && (
           <>
-            <GameHUD score={score} best={Math.max(score, 500)} combo={combo} gain={gain} moveKey={moveKey} onPause={() => {}} />
+            <GameHUD score={score} best={Math.max(score, 500)} combo={combo} gain={gain} moveKey={moveKey} recordMove={recordMove} onPause={() => {}} />
             <View style={styles.row}>
               <Chip label="+10" onPress={() => addScore(10)} />
               <Chip label="+100" onPress={() => addScore(100)} />
               <Chip label="+1234" onPress={() => addScore(1234)} />
               <Chip label="Combo +" onPress={() => setCombo(c => c + 1)} />
-              <Chip label="Reset" onPress={() => { setScore(0); setCombo(0); setGain(0); }} />
+              <Chip label="New best" onPress={() => { addScore(Math.max(10, 510 - score)); setRecordMove(moveKey + 1); }} />
+              <Chip label="Reset" onPress={() => { setScore(0); setCombo(0); setGain(0); setRecordMove(null); setClearDemo(null); }} />
+              <Chip label="Results" onPress={() => setShowResults(true)} />
+              <Chip label="Placement" onPress={() => previewClear('placement')} />
+              <Chip label="Row clear" onPress={() => previewClear('row')} />
+              <Chip label="Column clear" onPress={() => previewClear('column')} />
+              <Chip label="Two lines" onPress={() => previewClear('cross')} />
+              <Chip label="Three lines" onPress={() => previewClear('triple')} />
+              <Chip label="Four lines" onPress={() => previewClear('quad')} />
+              <Chip label="Record clear" onPress={() => previewClear('record')} />
+              <Chip label={reduceDemoMotion ? 'Motion: reduced' : 'Motion: full'} active={reduceDemoMotion}
+                onPress={() => { setReduceDemoMotion(reduced => !reduced); setClearDemo(null); }} />
             </View>
+            {clearDemo && (
+              <View style={styles.center}>
+                <BoardCanvas board={clearDemo.state.board} layout={layout} simple={simple} motion={motion}
+                  landing={clearDemo} record={recordMove === clearDemo.state.moveCount ? clearDemo : null}
+                  clear={clearDemo.linesCleared ? { key: clearDemo.state.moveCount, result: clearDemo, motion } : null} />
+                {clearDemo.linesCleared > 0 && recordMove !== clearDemo.state.moveCount && (
+                  <LineClearReward key={clearDemo.state.moveCount} lines={clearDemo.linesCleared} points={clearDemo.points.total}
+                    combo={clearDemo.combo.after} centerY={layout.boardSize / 2} boardSize={layout.boardSize}
+                    motion={motion} lowEffects={simple} />
+                )}
+                {recordMove === clearDemo.state.moveCount && (
+                  <HighScoreReward key={`high-score:${recordMove}`} boardSize={layout.boardSize}
+                    centerY={layout.boardSize / 2} motion={motion} lowEffects={simple} move={clearDemo} />
+                )}
+              </View>
+            )}
           </>
         )}
 
         <PrimaryButton label="Back" variant="secondary" onPress={() => navigation.goBack()} />
       </ScrollView>
+      {showResults && (
+        <GameOverOverlay score={score} best={Math.max(score, 500)} lines={6} combo={3} newBest={score > 500}
+          onRestart={() => { setShowResults(false); setScore(0); setCombo(0); setGain(0); setRecordMove(null); setClearDemo(null); }}
+          onHome={() => navigation.popTo('Home')} />
+      )}
     </GameBackground>
   );
 }
@@ -166,8 +232,8 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center' },
   swatches: { height: 44 },
   label: { color: colors.textSecondary, fontWeight: '700' },
-  chip: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.surface },
-  chipActive: { backgroundColor: colors.block.orange },
+  chip: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radii.md, backgroundColor: colors.surface },
+  chipActive: { backgroundColor: colors.accent },
   chipText: { color: colors.textSecondary, fontWeight: '800', fontSize: 13 },
-  chipTextActive: { color: colors.textPrimary },
+  chipTextActive: { color: colors.boardBg },
 });

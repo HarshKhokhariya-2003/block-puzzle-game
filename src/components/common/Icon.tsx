@@ -2,7 +2,9 @@ import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { colors } from '../../theme';
 
-export type IconName = 'settings' | 'stats' | 'back' | 'pause' | 'trophy';
+export type IconName =
+  | 'settings' | 'stats' | 'back' | 'pause' | 'trophy'
+  | 'play' | 'home' | 'calendar' | 'timer' | 'target' | 'games' | 'lines';
 
 interface Props {
   name: IconName;
@@ -44,6 +46,44 @@ export function Icon({ name, size = 26, color = colors.textPrimary }: Props) {
             strokeWidth={2.4}
             strokeLinecap="round"
           />
+        </>
+      )}
+      {name === 'play' && <Path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z" fill={c} />}
+      {name === 'home' && (
+        <Path d="M4 11l8-6.5 8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H14v-5.5h-4V20.5H5.5A1.5 1.5 0 0 1 4 19z" stroke={c} strokeWidth={2.2} strokeLinejoin="round" />
+      )}
+      {name === 'calendar' && (
+        <>
+          <Rect x={4} y={5.5} width={16} height={14.5} rx={3} stroke={c} strokeWidth={2.2} />
+          <Path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" stroke={c} strokeWidth={2.2} strokeLinecap="round" />
+        </>
+      )}
+      {name === 'timer' && (
+        <>
+          <Circle cx={12} cy={13} r={7.5} stroke={c} strokeWidth={2.2} />
+          <Path d="M12 9.5V13l2.5 2M9.5 2.8h5" stroke={c} strokeWidth={2.2} strokeLinecap="round" />
+        </>
+      )}
+      {name === 'target' && (
+        <>
+          <Circle cx={12} cy={12} r={8.5} stroke={c} strokeWidth={2.2} />
+          <Circle cx={12} cy={12} r={4.2} stroke={c} strokeWidth={2.2} />
+          <Circle cx={12} cy={12} r={1.4} fill={c} />
+        </>
+      )}
+      {name === 'games' && (
+        <>
+          <Rect x={4} y={4} width={7} height={7} rx={2} stroke={c} strokeWidth={2.2} />
+          <Rect x={13} y={4} width={7} height={7} rx={2} stroke={c} strokeWidth={2.2} />
+          <Rect x={4} y={13} width={7} height={7} rx={2} stroke={c} strokeWidth={2.2} />
+          <Rect x={13} y={13} width={7} height={7} rx={2} fill={c} />
+        </>
+      )}
+      {name === 'lines' && (
+        <>
+          <Rect x={3} y={5} width={18} height={4} rx={1.6} fill={c} />
+          <Rect x={3} y={11} width={12} height={4} rx={1.6} fill={c} />
+          <Rect x={3} y={17} width={18} height={4} rx={1.6} fill={c} />
         </>
       )}
     </Svg>

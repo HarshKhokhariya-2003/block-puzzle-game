@@ -1,6 +1,15 @@
-import HapticFeedback from 'react-native-haptic-feedback';
+import HapticFeedback, { HapticFeedbackTypes } from 'react-native-haptic-feedback';
+import type { GameCue } from '../audio';
 
-/** Thin wrapper; the settings-aware HapticsManager arrives in Phase 7. */
-export function lightImpact(): void {
-  HapticFeedback.trigger('impactLight');
+const patterns = {
+  place: HapticFeedbackTypes.impactLight,
+  invalid: HapticFeedbackTypes.notificationWarning,
+  clear: HapticFeedbackTypes.impactMedium,
+  combo: HapticFeedbackTypes.notificationSuccess,
+  record: HapticFeedbackTypes.notificationSuccess,
+  gameOver: HapticFeedbackTypes.notificationError,
+} satisfies Record<GameCue, HapticFeedbackTypes>;
+
+export function playHaptic(cue: GameCue): void {
+  HapticFeedback.trigger(patterns[cue]);
 }

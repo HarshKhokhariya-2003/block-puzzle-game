@@ -18,3 +18,8 @@ export function pieceKey(piece: Piece | null | undefined): number {
   }
   return k;
 }
+
+export function isHeldPiece(slot: number, key: number, activeSlot: number, heldKeys: readonly number[]): boolean {
+  'worklet';
+  return slot === activeSlot && key === heldKeys[slot];
+}

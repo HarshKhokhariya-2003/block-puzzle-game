@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Canvas, Group } from '@shopify/react-native-skia';
+import { Group } from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import type { Tray } from '../types/game.types';
 import type { GameLayout } from '../layout/boardLayout';
@@ -22,11 +22,11 @@ function SlotGroup({ slot, pieceId, hiddenKeys, children }: { slot: number; piec
 }
 
 /** All three tray slots in one canvas. Used pieces (null) draw nothing. */
-export const TrayCanvas = React.memo(function TrayCanvasImpl({ tray, layout, simple, hiddenKeys }: Props) {
+export const TrayDrawing = React.memo(function TrayDrawingImpl({ tray, layout, simple, hiddenKeys }: Props) {
   const slots = useMemo(() => computeTrayLayout(layout), [layout]);
   const look = simple ? SIMPLE_LOOK : undefined;
   return (
-    <Canvas style={{ width: layout.slotWidth * slots.length, height: layout.trayHeight }}>
+    <Group>
       {slots.map(slot => {
         const piece = tray[slot.slot];
         if (!piece) return null;
@@ -46,6 +46,6 @@ export const TrayCanvas = React.memo(function TrayCanvasImpl({ tray, layout, sim
           </SlotGroup>
         );
       })}
-    </Canvas>
+    </Group>
   );
 });

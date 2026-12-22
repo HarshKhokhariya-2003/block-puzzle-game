@@ -1,15 +1,14 @@
-/* eslint-disable no-bitwise */
-import React from 'react';
-import { Group, RoundedRect } from '@shopify/react-native-skia';
+import React, { useMemo } from 'react';
+import { Group, Path, Skia, type SkPath } from '@shopify/react-native-skia';
 import { useDerivedValue } from 'react-native-reanimated';
 import type { Piece } from '../types/game.types';
 import type { DragShared, SlotDragValues } from '../gestures/drag.types';
 import { getBlockPalette } from './palette';
 import type { Shape } from '../shapes/types';
 import type { GameLayout } from '../layout/boardLayout';
-import { cellOrigin } from '../layout/coordinateUtils';
-import { Block } from './BlockRenderer';
+import { gridToPixel } from '../layout/coordinateUtils';
 import { colors } from '../../theme';
+import { isHeldPiece } from '../gestures/pieceKey';
 
 export interface PreviewState {
   readonly shape: Shape;
@@ -25,47 +24,46 @@ interface Props {
   layout: Pick<GameLayout, 'boardPadding' | 'cell' | 'blockGap' | 'blockSize'>;
 }
 
-/**
- * Placement preview drawn over the board using the same block design and the same
- * grid->pixel conversion as real blocks, so it lines up exactly.
- * Valid: the piece's own color, translucent. Invalid: faded with a muted red tint.
- */
-export const GhostPreview = React.memo(function GhostPreviewImpl({ preview, layout }: Props) {
-  const { blockSize } = layout;
+function usePreviewPath(shape: Shape, cell: number, gap: number): SkPath {
+  return useMemo(() => {
+    const builder = Skia.PathBuilder.Make();
+    const inset = gap / 2 + cell * 0.06;
+    const size = cell - inset * 2;
+    const radius = size * 0.2;
+    for (const [row, col] of shape.cells) {
+      builder.addRRect(Skia.RRectXY(
+        Skia.XYWHRect(col * cell + inset, row * cell + inset, size, size),
+        radius, radius,
+      ));
+    }
+    return builder.build();
+  }, [shape, cell, gap]);
+}
+
+function PreviewMarks({ path, color, valid }: { path: SkPath; color: string; valid: boolean }) {
+  const tint = valid ? color : colors.danger;
   return (
-    <Group>
-      {preview.shape.cells.map(([dr, dc]) => {
-        const { x, y } = cellOrigin(layout, preview.row + dr, preview.col + dc);
-        return (
-          <Group key={`${dr},${dc}`}>
-            <Block
-              x={x}
-              y={y}
-              size={blockSize}
-              colorIndex={preview.color}
-              opacity={preview.valid ? 0.55 : 0.3}
-              shadow={0}
-              highlight={preview.valid ? 0.6 : 0.2}
-            />
-            {!preview.valid && (
-              <RoundedRect
-                x={x}
-                y={y}
-                width={blockSize}
-                height={blockSize}
-                r={blockSize * 0.22}
-                color={`${colors.danger}66`}
-              />
-            )}
-          </Group>
-        );
-      })}
+    <>
+      <Path path={path} color={tint} opacity={valid ? 0.11 : 0.13} />
+      <Path path={path} color={tint} style="stroke" strokeWidth={1.25} opacity={valid ? 0.50 : 0.64} />
+    </>
+  );
+}
+
+/** Inset grid marks share the piece's shape without its gloss, depth, or shadow. */
+export const GhostPreview = React.memo(function GhostPreviewImpl({ preview, layout }: Props) {
+  const path = usePreviewPath(preview.shape, layout.cell, layout.blockGap);
+  const { x, y } = gridToPixel(layout, preview.row, preview.col);
+  return (
+    <Group transform={[{ translateX: x }, { translateY: y }]}>
+      <PreviewMarks path={path} color={getBlockPalette(preview.color).base} valid={preview.valid} />
     </Group>
   );
 });
 
 interface AnimatedProps {
   slot: number;
+  pieceId: number;
   piece: Piece;
   values: SlotDragValues;
   shared: DragShared;
@@ -73,13 +71,10 @@ interface AnimatedProps {
   blockGap: number;
 }
 
-/**
- * Drag-time ghost. Same Block design and same grid math as real blocks (cells are drawn at
- * dr*cell/dc*cell from the snapped cell's pitch origin), driven entirely by shared values:
- * the snapped cell moves the group, the 80ms fades cross-blend the valid and invalid looks.
- * Valid: the piece's color, translucent, with a soft glow. Invalid: muted red, fainter.
- */
-export const AnimatedGhost = React.memo(function AnimatedGhostImpl({ slot, piece, values: v, shared, cell, blockGap }: AnimatedProps) {
+/** The guides move and cross-fade on the UI thread using a cached path for the whole shape. */
+export const AnimatedGhost = React.memo(function AnimatedGhostImpl({ slot, pieceId, piece, values: v, shared, cell, blockGap }: AnimatedProps) {
+  const path = usePreviewPath(piece.shape, cell, blockGap);
+  const color = getBlockPalette(piece.color).base;
   const origin = useDerivedValue(() => {
     const g = shared.geometry.value;
     return [
@@ -87,55 +82,16 @@ export const AnimatedGhost = React.memo(function AnimatedGhostImpl({ slot, piece
       { translateY: g.boardY + g.boardPadding + v.snapRow.value * g.cell },
     ];
   });
-  const ready = (): number => {
-    'worklet';
-    return (shared.floatReady.value >> slot) & 1;
-  };
-  const validAlpha = useDerivedValue(() => v.previewAlpha.value * v.previewValid.value * ready());
-  const invalidAlpha = useDerivedValue(() => v.previewAlpha.value * (1 - v.previewValid.value) * ready());
-  const size = cell - blockGap;
-  const r = size * 0.22;
-  const glow = getBlockPalette(piece.color).base;
+  const alpha = useDerivedValue(() =>
+    isHeldPiece(slot, pieceId, shared.activeSlot.value, shared.hiddenKeys.value) ? v.previewAlpha.value : 0,
+  );
+  const validAlpha = useDerivedValue(() => alpha.value * v.previewValid.value);
+  const invalidAlpha = useDerivedValue(() => alpha.value * (1 - v.previewValid.value));
+
   return (
     <Group transform={origin}>
-      <Group opacity={validAlpha}>
-        {piece.shape.cells.map(([dr, dc]) => (
-          <RoundedRect
-            key={`g${dr},${dc}`}
-            x={dc * cell + blockGap / 2 - 3}
-            y={dr * cell + blockGap / 2 - 3}
-            width={size + 6}
-            height={size + 6}
-            r={r + 3}
-            color={glow}
-            opacity={0.22}
-          />
-        ))}
-        {piece.shape.cells.map(([dr, dc]) => (
-          <Block
-            key={`v${dr},${dc}`}
-            x={dc * cell + blockGap / 2}
-            y={dr * cell + blockGap / 2}
-            size={size}
-            colorIndex={piece.color}
-            opacity={0.6}
-            shadow={0}
-            highlight={0.6}
-          />
-        ))}
-      </Group>
-      <Group opacity={invalidAlpha}>
-        {piece.shape.cells.map(([dr, dc]) => {
-          const x = dc * cell + blockGap / 2;
-          const y = dr * cell + blockGap / 2;
-          return (
-            <Group key={`i${dr},${dc}`}>
-              <Block x={x} y={y} size={size} colorIndex={piece.color} opacity={0.28} shadow={0} highlight={0.2} />
-              <RoundedRect x={x} y={y} width={size} height={size} r={r} color={`${colors.danger}66`} />
-            </Group>
-          );
-        })}
-      </Group>
+      <Group opacity={validAlpha}><PreviewMarks path={path} color={color} valid /></Group>
+      <Group opacity={invalidAlpha}><PreviewMarks path={path} color={color} valid={false} /></Group>
     </Group>
   );
 });

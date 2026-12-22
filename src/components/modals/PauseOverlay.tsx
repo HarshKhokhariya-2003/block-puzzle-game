@@ -1,36 +1,64 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PrimaryButton } from '../common/PrimaryButton';
+import { Icon } from '../common/Icon';
+import { GameDialog } from './GameDialog';
+import { GameConfirmation } from './GameConfirmation';
+import { PreferencesPanel } from '../common/PreferencesPanel';
 import { colors, radii, spacing, typography } from '../../theme';
+import { cabinet, hudColors } from '../../theme/colors';
 
 interface Props {
   onResume: () => void;
+  onRestart: () => void;
   onHome: () => void;
 }
 
-/** Minimal pause card. The full pause modal (settings toggles, restart) comes in Phase 6. */
-export function PauseOverlay({ onResume, onHome }: Props) {
+export function PauseOverlay({ onResume, onRestart, onHome }: Props) {
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const closeConfirmation = () => setConfirmRestart(false);
+
   return (
-    <View style={styles.backdrop} accessibilityViewIsModal>
-      <View style={styles.card}>
-        <Text style={styles.title}>Paused</Text>
-        <PrimaryButton label="Resume" onPress={onResume} />
-        <PrimaryButton label="Home" variant="secondary" onPress={onHome} />
-      </View>
-    </View>
+    <>
+      <GameDialog>
+        <View style={styles.heading}>
+          <View style={styles.pauseMark} importantForAccessibility="no-hide-descendants">
+            <Icon name="pause" size={22} color={cabinet.scoreGold} />
+          </View>
+          <Text accessibilityRole="header" style={styles.title}>Paused</Text>
+        </View>
+        <PreferencesPanel />
+        <PrimaryButton label="Resume" onPress={onResume} style={styles.resume} />
+        <View style={styles.actions}>
+          <View style={styles.actionSlot}>
+            <PrimaryButton label="Restart" variant="secondary" style={styles.secondary} onPress={() => setConfirmRestart(true)} />
+          </View>
+          <View style={styles.actionSlot}>
+            <PrimaryButton label="Home" variant="secondary" style={styles.secondary} onPress={onHome} />
+          </View>
+        </View>
+      </GameDialog>
+      {confirmRestart && (
+        <GameConfirmation title="Restart game?" message="This replaces your saved game with a new board."
+          confirmLabel="Restart" onCancel={closeConfirmation} onConfirm={() => {
+            closeConfirmation();
+            onRestart();
+          }} />
+      )}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center' },
-  card: {
-    width: '78%',
-    gap: spacing.lg,
-    padding: spacing.xl,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.surfaceAlt,
+  heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.xs },
+  pauseMark: {
+    width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 13,
+    backgroundColor: hudColors.well, borderWidth: 1, borderTopColor: '#927754', borderColor: cabinet.subtleEdge,
+    borderBottomWidth: 3, borderBottomColor: cabinet.bottomLip,
   },
-  title: { color: colors.textPrimary, fontSize: typography.size.xl, fontWeight: '900', textAlign: 'center' },
+  title: { color: colors.textPrimary, fontSize: typography.size.xl, fontWeight: '900' },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  actionSlot: { flex: 1 },
+  resume: { borderRadius: radii.md, paddingVertical: spacing.md },
+  secondary: { borderRadius: radii.md, paddingHorizontal: spacing.sm, paddingVertical: spacing.sm, minHeight: 46 },
 });

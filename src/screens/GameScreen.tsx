@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
 import { GameBackground } from '../components/game/GameBackground';
@@ -9,6 +10,9 @@ import { PauseOverlay } from '../components/modals/PauseOverlay';
 import { GameInteractionLayer } from '../components/game/GameInteractionLayer';
 import { GameOverOverlay } from '../components/modals/GameOverOverlay';
 import { computeGameLayout } from '../game/layout/boardLayout';
+import { useGameFeedback } from '../hooks/useGameFeedback';
+import { resultsDelay } from '../game/animations/animationManager';
+import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { useGameStore } from '../store/gameStore';
 import { useSettingsStore } from '../store/settingsStore';
 
@@ -25,6 +29,10 @@ export function GameScreen({ navigation, route }: Props) {
   const mode = route.params?.mode ?? 'classic';
   // Selective subscriptions: each piece of the UI re-renders only for the state it shows.
   const startNewGame = useGameStore(s => s.startNewGame);
+  const continueSavedGame = useGameStore(s => s.continueSavedGame);
+  const resetGame = useGameStore(s => s.resetGame);
+  const saveProgress = useGameStore(s => s.saveProgress);
+  const resumedAtMove = useRef(0);
   const pauseGame = useGameStore(s => s.pauseGame);
   const resumeGame = useGameStore(s => s.resumeGame);
   const board = useGameStore(s => s.board);
@@ -33,16 +41,37 @@ export function GameScreen({ navigation, route }: Props) {
   const best = useGameStore(s => s.bestScore);
   const combo = useGameStore(s => s.combo);
   const moveCount = useGameStore(s => s.moveCount);
-  const gain = useGameStore(s => (s.lastMove && s.lastMove.ok ? s.lastMove.points.total : 0));
+  const recordMove = useGameStore(s => s.recordMove);
+  const lastMove = useGameStore(s => s.lastMove);
+  const lastClear = useGameStore(s => s.lastClear);
+  const gain = lastMove && lastMove.linesCleared === 0 ? lastMove.points.total : 0;
   const paused = useGameStore(s => s.phase === 'paused');
   const ready = useGameStore(s => s.phase === 'ready');
   const gameOver = useGameStore(s => s.phase === 'gameOver');
+  const lines = useGameStore(s => s.linesCleared);
+  const maxCombo = useGameStore(s => s.maxCombo);
+  const newBest = useGameStore(s => s.newBest);
   const placeBlock = useGameStore(s => s.placeBlock);
   const lowEffects = useSettingsStore(s => s.lowEffects);
+  const focused = useIsFocused();
+  const motion = useMotionEnabled();
+
+  const resume = route.params?.resume ?? false;
+  useEffect(() => {
+    resumedAtMove.current = 0;
+    if (!resume) startNewGame(mode);
+    else if (continueSavedGame()) resumedAtMove.current = useGameStore.getState().moveCount;
+    else navigation.popTo('Home');
+  }, [continueSavedGame, mode, navigation, resume, startNewGame]);
+
+  useGameFeedback(focused);
 
   useEffect(() => {
-    startNewGame(mode);
-  }, [mode, startNewGame]);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') saveProgress();
+    });
+    return () => subscription.remove();
+  }, [saveProgress]);
 
   // Show the game-over card shortly after the last piece lands so the final move stays visible.
   const [showGameOver, setShowGameOver] = useState(false);
@@ -51,28 +80,37 @@ export function GameScreen({ navigation, route }: Props) {
       setShowGameOver(false);
       return undefined;
     }
-    const t = setTimeout(() => setShowGameOver(true), 450);
+    const t = setTimeout(() => setShowGameOver(true), resultsDelay(lastMove, motion, lowEffects));
     return () => clearTimeout(t);
-  }, [gameOver]);
+  }, [gameOver, lastMove, lowEffects, motion]);
 
-  const restart = useCallback(() => startNewGame(mode), [startNewGame, mode]);
-  const goHome = useCallback(() => navigation.navigate('Home'), [navigation]);
+  const restart = useCallback(() => {
+    resumedAtMove.current = 0;
+    resetGame();
+  }, [resetGame]);
+  const goHome = useCallback(() => {
+    saveProgress();
+    navigation.popTo('Home');
+  }, [navigation, saveProgress]);
 
   // Android hardware back: pause during play, resume when already paused.
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (useGameStore.getState().phase === 'paused') resumeGame();
+      const phase = useGameStore.getState().phase;
+      if (phase === 'gameOver') goHome();
+      else if (phase === 'paused') resumeGame();
       else pauseGame();
       return true;
     });
     return () => sub.remove();
-  }, [pauseGame, resumeGame]);
+  }, [goHome, pauseGame, resumeGame]));
 
   return (
-    <GameBackground>
-      <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingHorizontal: layout.margin }]}>
+    <GameBackground ambient={focused && ready && !lowEffects}>
+      <View importantForAccessibility={paused || showGameOver ? 'no-hide-descendants' : 'auto'} style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingHorizontal: layout.margin }]}>
         <View style={[styles.headerSlot, { height: layout.headerHeight }]}>
-          <GameHUD score={score} best={best} combo={combo} gain={gain} moveKey={moveCount} onPause={pauseGame} />
+          <GameHUD score={score} best={best} combo={combo} gain={gain} moveKey={moveCount} animateScore={lastMove !== null}
+            recordMove={recordMove != null && recordMove > resumedAtMove.current ? recordMove : null} onPause={pauseGame} />
         </View>
         <View style={styles.playArea}>
           <GameInteractionLayer
@@ -81,13 +119,16 @@ export function GameScreen({ navigation, route }: Props) {
             layout={layout}
             enabled={ready}
             place={placeBlock}
+            lastMove={lastMove}
+            lastClear={lastClear}
+            recordMove={recordMove != null && recordMove > resumedAtMove.current ? recordMove : null}
             screenOffset={{ x: layout.margin, y: insets.top + layout.headerHeight }}
             lowEffects={lowEffects}
           />
         </View>
       </View>
-      {paused && <PauseOverlay onResume={resumeGame} onHome={goHome} />}
-      {showGameOver && <GameOverOverlay score={score} best={best} onRestart={restart} onHome={goHome} />}
+      {paused && <PauseOverlay onResume={resumeGame} onRestart={restart} onHome={goHome} />}
+      {showGameOver && <GameOverOverlay score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={restart} onHome={goHome} />}
     </GameBackground>
   );
 }

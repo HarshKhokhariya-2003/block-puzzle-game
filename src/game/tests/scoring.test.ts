@@ -32,9 +32,10 @@ describe('scoring', () => {
     expect(r.points.total).toBe(4 + 10);
   });
 
-  it('second, third and fourth consecutive clears are x2, x3, x4 on the line bonus only', () => {
+  it('the combo grows by the lines cleared, and the multiplier follows it on the line bonus', () => {
     expect(scoreMove(4, 1, 1).points.total).toBe(4 + 10 * 2);
-    expect(scoreMove(4, 2, 2).points.total).toBe(4 + 30 * 3);
+    expect(scoreMove(4, 2, 2).combo.after).toBe(4);
+    expect(scoreMove(4, 2, 2).points.total).toBe(4 + 30 * 4);
     expect(scoreMove(1, 1, 3).points.total).toBe(1 + 10 * 4);
     expect(scoreMove(1, 1, 3).combo.after).toBe(4);
   });

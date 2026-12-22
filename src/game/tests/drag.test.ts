@@ -26,6 +26,7 @@ import {
   tableIndex,
 } from '../gestures/dragMath';
 import { computeDragGeometry } from '../gestures/useDragCoordinates';
+import { isHeldPiece, pieceKey } from '../gestures/pieceKey';
 import { createDragConfig, defaultDragConfig } from '../gestures/dragConfig';
 import { DragPhase } from '../gestures/drag.types';
 import { createAnimationConfig, defaultAnimationConfig } from '../animations/animationConfig';
@@ -238,6 +239,24 @@ describe('placement tables (engine-backed validation and line prediction)', () =
     expect(tables[1]?.every(v => v === -1)).toBe(true);
   });
 
+  it('keeps preview masks in sync with engine clears across the shape registry', () => {
+    const source = makeState([
+      '11111111', '........', '..11.11.', '.1...1..', '...1....', '..11..1.', '.......1', '1111111.',
+    ], [null, null, null]);
+    for (const shape of SHAPES) {
+      const candidate = { shape, color: 4 };
+      const state = { ...source, tray: [candidate, null, null] };
+      const preview = buildPlacementTable(state.board, candidate);
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const move = executeMove(state, 0, row, col);
+          const predicted = preview[tableIndex(row, col)];
+          expect(predicted).toBe(move.ok ? encodeLines(move.clearedRows, move.clearedCols) : -1);
+        }
+      }
+    }
+  });
+
   it('encodes and decodes line masks symmetrically', () => {
     const m = encodeLines([0, 7], [3, 4]);
     expect(decodeLineMask(m)).toEqual({ rows: [0, 7], cols: [3, 4] });
@@ -291,8 +310,15 @@ describe('gesture-related game transactions (store)', () => {
     expect(a.newTray).toBeNull();
     state = a.state;
     const b = executeMove(state, 1, 5, 5);
-    const c = b.ok ? executeMove(b.state, 2, 6, 6) : b;
+    if (!b.ok) throw new Error('Expected legal second move');
+    const held = pieceKey(b.state.tray[2]);
+    const c = executeMove(b.state, 2, 6, 6);
     expect(c.ok && c.newTray && c.newTray.length).toBe(3);
+    if (!c.ok) throw new Error('Expected legal final move');
+    const heldKeys = [-1, -1, held];
+    expect(pieceKey(c.piece)).toBe(held);
+    expect(c.state.board[6]?.[6]).toBe(c.piece.color);
+    expect(isHeldPiece(2, pieceKey(c.state.tray[2]), 2, heldKeys)).toBe(false);
   });
 });
 

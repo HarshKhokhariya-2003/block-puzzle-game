@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -11,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { colors, radii } from '../../theme';
 import { useMotionEnabled } from '../../hooks/useMotionEnabled';
+import { useIsFocused } from '@react-navigation/native';
 
 type Spec = { left: `${number}%`; top: `${number}%`; size: number; color: string; delay: number; rot: number };
 
@@ -26,11 +28,15 @@ const SPECS: Spec[] = [
 function Floater({ spec, animate }: { spec: Spec; animate: boolean }) {
   const t = useSharedValue(0);
   useEffect(() => {
-    if (!animate) return;
+    if (!animate) {
+      t.value = 0;
+      return;
+    }
     t.value = withDelay(
       spec.delay,
       withRepeat(withSequence(withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 2400, easing: Easing.inOut(Easing.sin) })), -1),
     );
+    return () => cancelAnimation(t);
   }, [animate, spec.delay, t]);
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: -10 * t.value }, { rotate: `${spec.rot + 6 * t.value}deg` }],
@@ -49,10 +55,11 @@ function Floater({ spec, animate }: { spec: Spec; animate: boolean }) {
 /** Decorative drifting blocks. Purely visual; ignores touches; static when motion is reduced. */
 export function FloatingBlocks() {
   const motion = useMotionEnabled();
+  const focused = useIsFocused();
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {SPECS.map((s, i) => (
-        <Floater key={i} spec={s} animate={motion} />
+        <Floater key={i} spec={s} animate={motion && focused} />
       ))}
     </View>
   );

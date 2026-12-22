@@ -1,4 +1,3 @@
-import { Easing, withSequence, withTiming } from 'react-native-reanimated';
 import type { AnimationConfig } from './animationConfig';
 import type { SlotDragValues } from '../gestures/drag.types';
 import { animateTo } from './dragAnimations';
@@ -10,26 +9,13 @@ import { animateTo } from './dragAnimations';
 export function snapToCell(v: SlotDragValues, anim: AnimationConfig, motion: boolean, onLanded: () => void): void {
   'worklet';
   animateTo(v.previewAlpha, 0, anim.previewFadeMs, motion);
+  animateTo(v.pickup, 1, anim.placeMs, motion);
+  animateTo(v.grow, 1, anim.placeMs, motion);
   animateTo(v.magnet, 1, anim.placeMs, motion, finished => {
     'worklet';
-    if (finished) onLanded();
+    if (!finished) return;
+    v.pickup.value = 1;
+    v.grow.value = 1;
+    onLanded();
   });
-}
-
-/** Quick scale bounce on the landed piece (skipped under reduced motion). */
-export function landBounce(v: SlotDragValues, anim: AnimationConfig, motion: boolean, done: () => void): void {
-  'worklet';
-  if (!motion || anim.landBounceMs <= 0) {
-    done();
-    return;
-  }
-  const up = anim.landBounceMs * 0.4;
-  const down = anim.landBounceMs * 0.6;
-  v.landScale.value = withSequence(
-    withTiming(anim.landBounceScale, { duration: up, easing: Easing.out(Easing.quad) }),
-    withTiming(1, { duration: down, easing: Easing.inOut(Easing.quad) }, finished => {
-      'worklet';
-      if (finished) done();
-    }),
-  );
 }

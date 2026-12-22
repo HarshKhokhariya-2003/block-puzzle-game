@@ -11,7 +11,6 @@ export const DragPhase = {
   InvalidPreview: 4,
   Placing: 5,
   Returning: 6,
-  Clearing: 7,
   GameOver: 8,
 } as const;
 export type DragPhaseValue = (typeof DragPhase)[keyof typeof DragPhase];
@@ -64,9 +63,6 @@ export interface SlotDragValues {
   /** 1 while this slot's preview is on the board; used to recalculate only when the snapped cell changes. */
   readonly previewOn: SharedValue<number>;
   readonly shakeX: SharedValue<number>;
-  /** Landing bounce multiplier, 1 at rest. */
-  readonly landScale: SharedValue<number>;
-  readonly floatOpacity: SharedValue<number>;
 }
 
 /** State shared by all slots. */
@@ -76,9 +72,7 @@ export interface DragShared {
   readonly activeSlot: SharedValue<number>;
   /** Mirrors "the game accepts moves" (engine phase is ready). */
   readonly enabled: SharedValue<boolean>;
-  /** Bit i set: slot i's floating copy shows the same piece as the tray, so it may be picked up. */
-  readonly floatReady: SharedValue<number>;
-  /** Per slot: key of the tray piece that is drawn empty (being dragged, or already placed); -1 for none. */
+  /** Per slot: key captured when the gesture began. */
   readonly hiddenKeys: SharedValue<number[]>;
   /** False when reduced motion is on: animations jump to their end value. */
   readonly motion: SharedValue<boolean>;
