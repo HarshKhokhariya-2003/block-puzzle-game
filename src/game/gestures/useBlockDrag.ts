@@ -11,7 +11,7 @@ import { DragPhase, type DragGeometry, type DragShared, type DragSettings, type 
 import { updatePreview } from './useDragPreview';
 import type { MoveResult, MoveSuccess } from '../types/game.types';
 
-const EMPTY_GEOMETRY: DragGeometry = { boardX: 0, boardY: 0, boardPadding: 0, cell: 1, lift: 0, slots: [] };
+const EMPTY_GEOMETRY: DragGeometry = { boardX: 0, boardY: 0, boardPadding: 0, boardSize: 8, cell: 1, lift: 0, slots: [] };
 
 /** One set of per-slot shared values. The returned object is stable across renders. */
 function useSlotValues(): SlotDragValues {

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { STORAGE_KEYS, STORAGE_VERSION } from '../constants';
 import { zustandStorage } from '../services/persistence';
+import { DEFAULT_CUSTOM_BOARD_SIZE, type Difficulty } from '../game/engine/config';
 
 export interface SettingsState {
   sound: boolean;
@@ -9,6 +10,11 @@ export interface SettingsState {
   haptics: boolean;
   reducedMotion: boolean;
   lowEffects: boolean;
+  tutorialFinished: boolean;
+  /** Last grid size chosen for a custom game (9..20). */
+  customBoardSize: number;
+  /** Last difficulty chosen for a custom game. */
+  customDifficulty: Difficulty;
 }
 
 interface SettingsActions {
@@ -22,6 +28,9 @@ export const defaultSettings: SettingsState = {
   haptics: true,
   reducedMotion: false,
   lowEffects: false,
+  tutorialFinished: false,
+  customBoardSize: DEFAULT_CUSTOM_BOARD_SIZE,
+  customDifficulty: 'medium',
 };
 
 export const useSettingsStore = create<SettingsState & SettingsActions>()(
@@ -41,6 +50,9 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
         haptics: s.haptics,
         reducedMotion: s.reducedMotion,
         lowEffects: s.lowEffects,
+        tutorialFinished: s.tutorialFinished,
+        customBoardSize: s.customBoardSize,
+        customDifficulty: s.customDifficulty,
       }),
     },
   ),

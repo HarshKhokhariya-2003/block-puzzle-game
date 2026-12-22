@@ -1,6 +1,6 @@
 import { STORAGE_KEYS, STORAGE_VERSION } from '../../constants';
 import { isGameOver } from '../../game/engine/gameOver';
-import { BOARD_SIZE, COLOR_COUNT, TRAY_SIZE } from '../../game/engine/config';
+import { BOARD_SIZE, COLOR_COUNT, TIMED_DURATION_MS, TRAY_SIZE, isSupportedBoardSize, type Difficulty } from '../../game/engine/config';
 import { getShapeById } from '../../game/shapes/registry';
 import type { GameMode, GameState, Piece } from '../../game/types/game.types';
 import { zustandStorage } from './storage';
@@ -9,11 +9,14 @@ export interface SavedGame {
   state: GameState;
   elapsedMs: number;
   recordMove: number | null;
+  /** Time left in a timed run, or null for other modes. Saves from before timed runs have none. */
+  timeLeftMs: number | null;
 }
 
 const counters = ['score', 'combo', 'maxCombo', 'linesCleared', 'blocksPlaced',
   'piecesPlaced', 'moveCount', 'trayCount', 'seed', 'rngState'] as const;
-const modes = new Set<GameMode>(['classic', 'daily', 'timed', 'challenge']);
+const modes = new Set<GameMode>(['classic', 'daily', 'timed', 'challenge', 'custom']);
+const difficulties = new Set<Difficulty>(['easy', 'medium', 'hard']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -28,14 +31,19 @@ function isColor(value: unknown): value is number {
 }
 
 function playableState(state: GameState): GameState {
-  const { mode, board, tray, score, combo, maxCombo, linesCleared, blocksPlaced, piecesPlaced,
+  const { mode, difficulty, board, tray, score, combo, maxCombo, linesCleared, blocksPlaced, piecesPlaced,
     moveCount, trayCount, seed, rngState, recentShapeIds } = state;
-  return { mode, phase: 'ready', board, tray, score, combo, maxCombo, linesCleared, blocksPlaced,
+  return { mode, difficulty, phase: 'ready', board, tray, score, combo, maxCombo, linesCleared, blocksPlaced,
     piecesPlaced, moveCount, trayCount, seed, rngState, recentShapeIds };
 }
 
-export function captureGame(state: GameState, startedAt: number, recordMove: number | null): SavedGame {
-  return { state: playableState(state), elapsedMs: Math.max(0, Date.now() - startedAt), recordMove };
+export function captureGame(
+  state: GameState,
+  startedAt: number,
+  recordMove: number | null,
+  timeLeftMs: number | null = null,
+): SavedGame {
+  return { state: playableState(state), elapsedMs: Math.max(0, Date.now() - startedAt), recordMove, timeLeftMs };
 }
 
 function decodeSave(raw: string): SavedGame | null {
@@ -43,8 +51,13 @@ function decodeSave(raw: string): SavedGame | null {
   if (!isRecord(data) || data.version !== STORAGE_VERSION || !isRecord(data.state)) return null;
   const state = data.state;
   if (!modes.has(state.mode as GameMode) || !counters.every(key => isCount(state[key]))) return null;
-  if (!Array.isArray(state.board) || state.board.length !== BOARD_SIZE || !state.board.every(row =>
-    Array.isArray(row) && row.length === BOARD_SIZE && row.every(cell => cell === null || isColor(cell)),
+  // Saves written before custom games have no difficulty: those are classic games.
+  const difficulty = (state.difficulty ?? null) as Difficulty | null;
+  if (difficulty !== null && !difficulties.has(difficulty)) return null;
+  // Classic 8x8, or a custom square board of 9..20 cells per side.
+  const size = Array.isArray(state.board) ? state.board.length : 0;
+  if (!Array.isArray(state.board) || !(size === BOARD_SIZE || isSupportedBoardSize(size)) || !state.board.every(row =>
+    Array.isArray(row) && row.length === size && row.every(cell => cell === null || isColor(cell)),
   )) return null;
   if (!Array.isArray(state.tray) || state.tray.length !== TRAY_SIZE || !Array.isArray(state.recentShapeIds)
     || !state.recentShapeIds.every(id => typeof id === 'string' && getShapeById(id))) return null;
@@ -60,11 +73,15 @@ function decodeSave(raw: string): SavedGame | null {
     if (!shape) return null;
     tray.push({ shape, color: entry.color });
   }
+  const timeLeftMs = data.timeLeftMs ?? null;
+  if (timeLeftMs !== null && !isCount(timeLeftMs)) return null;
+  if (state.mode === 'timed' && (timeLeftMs === null || timeLeftMs === 0 || timeLeftMs > TIMED_DURATION_MS)) return null;
   if (!tray.some(Boolean) || !isCount(data.elapsedMs) ||
       (data.recordMove !== null && (!isCount(data.recordMove) || data.recordMove > (state.moveCount as number)))) return null;
-  const restored = playableState({ ...state, tray } as unknown as GameState);
+  const restored = playableState({ ...state, tray, difficulty } as unknown as GameState);
   if (isGameOver(restored.board, tray)) return null;
-  return { state: restored, elapsedMs: data.elapsedMs, recordMove: data.recordMove };
+  return { state: restored, elapsedMs: data.elapsedMs, recordMove: data.recordMove,
+    timeLeftMs: state.mode === 'timed' ? timeLeftMs : null };
 }
 
 // Serialize writes so a previous move cannot overwrite a restart or a cleared game.

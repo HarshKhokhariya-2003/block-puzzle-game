@@ -1,8 +1,18 @@
 import { create } from 'zustand';
-import { createNewGame, executeMove, pauseGame as enginePause, resumeGame as engineResume } from '../game/engine';
+import {
+  createNewGame,
+  engineConfigFor,
+  executeMove,
+  pauseGame as enginePause,
+  resumeGame as engineResume,
+  TIMED_DURATION_MS,
+  type Difficulty,
+} from '../game/engine';
+import { localDateKey } from '../game/daily';
 import type { GameMode, GameState, MoveResult, MoveSuccess } from '../game/types/game.types';
 import { captureGame, readSavedGame, writeSavedGame, type SavedGame } from '../services/persistence/savedGame';
 import { useStatsStore } from './statsStore';
+import { useDailyStore } from './dailyStore';
 
 interface GameMeta {
   /** Highest of the saved best score and the current score. */
@@ -17,12 +27,22 @@ interface GameMeta {
   /** True once this game's result has been written to statistics (prevents double counting). */
   recorded: boolean;
   newBest: boolean;
+  /** Time left in a timed run, in ms. Null for every other mode. */
+  timeLeftMs: number | null;
+}
+
+/** Optional settings for a new game. Omitted fields use the classic 8x8, no difficulty. */
+export interface NewGameOptions {
+  boardSize?: number;
+  difficulty?: Difficulty | null;
 }
 
 interface GameActions {
-  startNewGame: (mode?: GameMode, seed?: number) => void;
+  startNewGame: (mode?: GameMode, seed?: number, options?: NewGameOptions) => boolean;
   /** Runs the engine's move transaction. Returns the result so callers can react to it. */
   placeBlock: (slot: number, row: number, col: number) => MoveResult;
+  /** Counts down a timed run by `deltaMs`; the run ends when the time runs out. */
+  tickTimed: (deltaMs: number) => void;
   resetGame: () => void;
   pauseGame: () => void;
   resumeGame: () => void;
@@ -40,9 +60,10 @@ function randomSeed(): number {
   return Math.floor(Math.random() * 0x100000000);
 }
 
-function freshGame(mode: GameMode, seed: number): GameState & GameMeta {
+function freshGame(mode: GameMode, seed: number, options: NewGameOptions = {}): GameState & GameMeta {
+  const difficulty = options.difficulty ?? null;
   return {
-    ...createNewGame(seed, mode),
+    ...createNewGame(seed, mode, engineConfigFor(difficulty), options.boardSize, difficulty),
     bestScore: useStatsStore.getState().bestScore,
     startedAt: Date.now(),
     lastMove: null,
@@ -50,7 +71,20 @@ function freshGame(mode: GameMode, seed: number): GameState & GameMeta {
     recordMove: null,
     recorded: false,
     newBest: false,
+    timeLeftMs: mode === 'timed' ? TIMED_DURATION_MS : null,
   };
+}
+
+/** Writes a finished game to statistics, and to today's result for the daily challenge. Call once per game. */
+function recordFinishedGame(state: GameState, startedAt: number): void {
+  useStatsStore.getState().recordGame({
+    score: state.score,
+    blocksPlaced: state.blocksPlaced,
+    linesCleared: state.linesCleared,
+    maxCombo: state.maxCombo,
+    durationMs: Date.now() - startedAt,
+  });
+  if (state.mode === 'daily') useDailyStore.getState().recordResult({ score: state.score, lines: state.linesCleared });
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -64,21 +98,32 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!get().savedGameReady) set({ savedGame, savedGameReady: true });
   },
 
-  startNewGame: (mode = 'classic', seed = randomSeed()) => {
-    const next = freshGame(mode, seed);
-    const savedGame = captureGame(next, next.startedAt, null);
+  startNewGame: (mode = 'classic', seed = randomSeed(), options) => {
+    const daily = useDailyStore.getState();
+    const today = localDateKey();
+    if (mode === 'daily' && today in daily.results) return false;
+    const next = freshGame(mode, seed, options);
+    if (mode === 'daily') daily.markStarted(today);
+    const savedGame = captureGame(next, next.startedAt, null, next.timeLeftMs);
     set({ ...next, savedGame, savedGameReady: true });
     writeSavedGame(savedGame);
+    return true;
   },
 
   continueSavedGame: () => {
     const saved = get().savedGame;
     if (!saved) return false;
+    if (saved.state.mode === 'daily') {
+      const today = localDateKey();
+      const daily = useDailyStore.getState();
+      if (daily.activeDate !== today || daily.results[today] !== null) return false;
+    }
     set({
       ...saved.state,
       startedAt: Date.now() - saved.elapsedMs,
       bestScore: Math.max(saved.state.score, useStatsStore.getState().bestScore),
       recordMove: saved.recordMove,
+      timeLeftMs: saved.timeLeftMs,
       lastMove: null,
       lastClear: null,
       recorded: false,
@@ -90,7 +135,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   saveProgress: () => {
     const current = get();
     if (!current.savedGame || (current.phase !== 'ready' && current.phase !== 'paused')) return;
-    const savedGame = captureGame(current, current.startedAt, current.recordMove);
+    const savedGame = captureGame(current, current.startedAt, current.recordMove, current.timeLeftMs);
     set({ savedGame });
     writeSavedGame(savedGame);
   },
@@ -103,7 +148,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const savedBest = useStatsStore.getState().bestScore;
     const previousBest = Math.max(current.bestScore, savedBest);
     const recordMove = current.recordMove ?? (savedBest > 0 && state.score > previousBest ? state.moveCount : null);
-    const savedGame = state.phase === 'gameOver' ? null : captureGame(state, current.startedAt, recordMove);
+    const savedGame = state.phase === 'gameOver' ? null : captureGame(state, current.startedAt, recordMove, current.timeLeftMs);
     set({
       ...state,
       savedGame,
@@ -115,19 +160,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
     writeSavedGame(savedGame);
     if (state.phase === 'gameOver' && !current.recorded) {
-      useStatsStore.getState().recordGame({
-        score: state.score,
-        blocksPlaced: state.blocksPlaced,
-        linesCleared: state.linesCleared,
-        maxCombo: state.maxCombo,
-        durationMs: Date.now() - current.startedAt,
-      });
+      recordFinishedGame(state, current.startedAt);
       set({ recorded: true });
     }
     return result;
   },
 
-  resetGame: () => get().startNewGame(get().mode),
+  tickTimed: deltaMs => {
+    const s = get();
+    // The clock runs through the short animation phases too; it only stops when paused or finished.
+    if (!Number.isFinite(deltaMs) || deltaMs <= 0 || s.timeLeftMs === null || s.phase === 'paused' || s.phase === 'gameOver') return;
+    const left = Math.max(0, Math.round(s.timeLeftMs - deltaMs));
+    if (left > 0) {
+      set({ timeLeftMs: left });
+      return;
+    }
+    // Time is up: the run ends where it stands and no more moves are accepted.
+    const finished: GameState = { ...s, phase: 'gameOver' };
+    set({
+      timeLeftMs: 0,
+      phase: 'gameOver',
+      savedGame: null,
+      newBest: s.score > useStatsStore.getState().bestScore,
+      bestScore: Math.max(s.bestScore, s.score),
+    });
+    writeSavedGame(null);
+    if (!s.recorded) {
+      recordFinishedGame(finished, s.startedAt);
+      set({ recorded: true });
+    }
+  },
+
+  // A restart keeps the same mode, board size and difficulty, with a fresh seed.
+  // The daily challenge is one attempt per day, so it cannot be restarted.
+  resetGame: () => {
+    const { mode, board, difficulty } = get();
+    if (mode === 'daily') return;
+    get().startNewGame(mode, randomSeed(), { boardSize: board.length, difficulty });
+  },
   pauseGame: () => {
     set(enginePause(get()));
     get().saveProgress();

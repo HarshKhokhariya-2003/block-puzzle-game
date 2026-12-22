@@ -2,13 +2,12 @@
 import React from 'react';
 import { Group, RoundedRect } from '@shopify/react-native-skia';
 import { useDerivedValue } from 'react-native-reanimated';
-import { BOARD_SIZE } from '../engine/config';
 import type { GameLayout } from '../layout/boardLayout';
 import type { DragShared } from '../gestures/drag.types';
 
 interface Props {
   shared: DragShared;
-  layout: Pick<GameLayout, 'boardPadding' | 'cell' | 'blockGap'>;
+  layout: Pick<GameLayout, 'boardPadding' | 'cell' | 'blockGap' | 'gridCells'>;
   /** Board origin in the overlay's coordinate space. */
   boardX: number;
   boardY: number;
@@ -41,11 +40,12 @@ const LineBar = React.memo(function LineBarImpl({ bit, x, y, width, height, radi
  */
 export const LineHighlight = React.memo(function LineHighlightImpl({ shared, layout, boardX, boardY }: Props) {
   const { boardPadding, cell, blockGap } = layout;
-  const span = cell * BOARD_SIZE;
+  const size = layout.gridCells;
+  const span = cell * size;
   const inset = blockGap / 2;
   const radius = Math.max(4, cell * 0.2);
   const bars: React.ReactElement[] = [];
-  for (let i = 0; i < BOARD_SIZE; i++) {
+  for (let i = 0; i < size; i++) {
     bars.push(
       <LineBar
         key={`r${i}`}
@@ -59,7 +59,7 @@ export const LineHighlight = React.memo(function LineHighlightImpl({ shared, lay
       />,
       <LineBar
         key={`c${i}`}
-        bit={BOARD_SIZE + i}
+        bit={size + i}
         x={boardX + boardPadding + i * cell + inset}
         y={boardY + boardPadding + inset}
         width={cell - blockGap}

@@ -60,6 +60,7 @@ export function computeDragGeometry(
     boardX: boardOrigin.x,
     boardY: boardOrigin.y,
     boardPadding: layout.boardPadding,
+    boardSize: layout.gridCells,
     cell: layout.cell,
     lift: computeLift(layout.cell, cfg),
     slots,

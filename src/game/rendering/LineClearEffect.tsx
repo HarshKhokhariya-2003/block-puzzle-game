@@ -55,7 +55,7 @@ export function LineClearEffect({ clear, layout, motion, simple, onComplete }: {
       x,
       y,
       color: cell.color,
-      delay: sweepDistance(cell, clear.clearedRows, clear.clearedCols) * 0.32,
+      delay: sweepDistance(cell, clear.clearedRows, clear.clearedCols, layout.gridCells) * 0.32,
     };
   }), [clear, layout]);
   const origins = useMemo(() => tiles.map(tile => ({

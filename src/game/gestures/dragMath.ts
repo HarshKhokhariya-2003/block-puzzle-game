@@ -1,10 +1,14 @@
-/* eslint-disable no-bitwise -- line masks are packed into one number so they can live in a shared value */
+/* eslint-disable no-bitwise -- masks are split into 20-bit halves so 32-bit operators stay exact */
 /**
  * Pure drag maths: finger -> floating piece -> snapped grid anchor, plus the per-piece
  * placement tables used for validation and line prediction. No React, no Reanimated, so it is
  * unit-testable and safe to call from the UI thread (functions are worklets).
  *
  * The preview uses the engine's placement validation and precomputes line masks without mutating the board.
+ *
+ * Board size is a parameter (default: classic 8x8). Line masks hold one bit per row and one per
+ * column, so a 20x20 board needs 40 bits. JavaScript bitwise operators only handle 32 bits, so the
+ * masks use exact arithmetic on numbers instead (exact up to 2^53).
  */
 import { BOARD_SIZE } from '../engine/config';
 import { checkPlacement } from '../engine/placement';
@@ -60,7 +64,10 @@ export function snapAxis(
   return { anchor: a, inside: false };
 }
 
-/** Snaps a fractional (row, col) to a grid anchor for a piece of `rows` x `cols` cells. */
+/**
+ * Snaps a fractional (row, col) to a grid anchor for a piece of `rows` x `cols` cells on a
+ * square board of `size` x `size` cells.
+ */
 export function snapAnchor(
   fRow: number,
   fCol: number,
@@ -69,62 +76,106 @@ export function snapAnchor(
   rows: number,
   cols: number,
   cfg: Pick<DragConfig, 'hysteresis' | 'edgeTolerance'>,
+  size: number = BOARD_SIZE,
 ): SnapResult {
   'worklet';
-  const r = snapAxis(fRow, prevRow, BOARD_SIZE - rows, cfg.hysteresis, cfg.edgeTolerance);
-  const c = snapAxis(fCol, prevCol, BOARD_SIZE - cols, cfg.hysteresis, cfg.edgeTolerance);
+  const r = snapAxis(fRow, prevRow, size - rows, cfg.hysteresis, cfg.edgeTolerance);
+  const c = snapAxis(fCol, prevCol, size - cols, cfg.hysteresis, cfg.edgeTolerance);
   return { row: r.anchor, col: c.anchor, inside: r.inside && c.inside };
 }
 
-export const tableIndex = (row: number, col: number): number => {
+/** Index of a grid cell in a placement table of a `size` x `size` board. */
+export const tableIndex = (row: number, col: number, size: number = BOARD_SIZE): number => {
   'worklet';
-  return row * BOARD_SIZE + col;
+  return row * size + col;
 };
 
-/** Rows in bits 0..7, columns in bits 8..15. */
-export const encodeLines = (rows: ReadonlyArray<number>, cols: ReadonlyArray<number>): number => {
+// ---- exact bit helpers (plain numbers, not 32-bit ints) ----------------------------------------
+
+/** 2^20: masks are split here so each half fits a 32-bit operator. Covers 20 rows + 20 columns. */
+const HALF = 1048576;
+
+/** Bitwise OR for masks up to 2^40, computed on the two 20-bit halves. */
+export const orMask = (a: number, b: number): number => {
+  'worklet';
+  const hi = Math.floor(a / HALF) | Math.floor(b / HALF);
+  const lo = (a % HALF) | (b % HALF);
+  return hi * HALF + lo;
+};
+
+/** Mask with only bit `i` set. */
+export const bitOf = (i: number): number => {
+  'worklet';
+  return 2 ** i;
+};
+
+export const hasBit = (mask: number, i: number): boolean => {
+  'worklet';
+  return Math.floor(mask / 2 ** i) % 2 === 1;
+};
+
+// -------------------------------------------------------------------------------------------------
+
+/** Rows in bits 0..size-1, columns in bits size..2*size-1. */
+export const encodeLines = (
+  rows: ReadonlyArray<number>,
+  cols: ReadonlyArray<number>,
+  size: number = BOARD_SIZE,
+): number => {
   let m = 0;
-  for (const r of rows) m |= 1 << r;
-  for (const c of cols) m |= 1 << (BOARD_SIZE + c);
+  for (const r of rows) m = orMask(m, bitOf(r));
+  for (const c of cols) m = orMask(m, bitOf(size + c));
   return m;
 };
 
-export const decodeLineMask = (mask: number): { rows: number[]; cols: number[] } => {
+export const decodeLineMask = (
+  mask: number,
+  size: number = BOARD_SIZE,
+): { rows: number[]; cols: number[] } => {
   const rows: number[] = [];
   const cols: number[] = [];
-  for (let i = 0; i < BOARD_SIZE; i++) {
-    if (mask & (1 << i)) rows.push(i);
-    if (mask & (1 << (BOARD_SIZE + i))) cols.push(i);
+  for (let i = 0; i < size; i++) {
+    if (hasBit(mask, i)) rows.push(i);
+    if (hasBit(mask, size + i)) cols.push(i);
   }
   return { rows, cols };
 };
 
-const NO_TABLE: PlacementTable = new Array<number>(BOARD_SIZE * BOARD_SIZE).fill(-1);
+interface OpenCells {
+  /** Empty cells per row. */
+  readonly rows: Uint8Array;
+  /** Empty cells per column. */
+  readonly cols: Uint8Array;
+  /** Mask of lines that are already complete. */
+  readonly existing: number;
+  readonly size: number;
+}
 
-function countOpenCells(board: Board) {
-  const rows = new Uint8Array(BOARD_SIZE);
-  const cols = new Uint8Array(BOARD_SIZE);
-  let existing = 0;
-  for (let row = 0; row < BOARD_SIZE; row++) {
-    for (let col = 0; col < BOARD_SIZE; col++) {
+function countOpenCells(board: Board): OpenCells {
+  const size = board.length;
+  const rows = new Uint8Array(size);
+  const cols = new Uint8Array(size);
+  for (let row = 0; row < size; row++) {
+    for (let col = 0; col < size; col++) {
       if (board[row]?.[col] === null) {
         rows[row]!++;
         cols[col]!++;
       }
     }
   }
-  for (let i = 0; i < BOARD_SIZE; i++) {
-    if (rows[i] === 0) existing |= 1 << i;
-    if (cols[i] === 0) existing |= 1 << (i + BOARD_SIZE);
+  let existing = 0;
+  for (let i = 0; i < size; i++) {
+    if (rows[i] === 0) existing = orMask(existing, bitOf(i));
+    if (cols[i] === 0) existing = orMask(existing, bitOf(size + i));
   }
-  return { rows, cols, existing };
+  return { rows, cols, existing, size };
 }
 
-function lineMasks(open: Uint8Array, fill: Uint8Array, offset: number) {
-  const masks = new Uint16Array(BOARD_SIZE - fill.length + 1);
+function lineMasks(open: Uint8Array, fill: Uint8Array, offset: number, size: number): Float64Array {
+  const masks = new Float64Array(size - fill.length + 1);
   for (let anchor = 0; anchor < masks.length; anchor++) {
     for (let i = 0; i < fill.length; i++) {
-      if (open[anchor + i] === fill[i]) masks[anchor]! |= 1 << (anchor + i + offset);
+      if (open[anchor + i] === fill[i]) masks[anchor] = orMask(masks[anchor]!, bitOf(anchor + i + offset));
     }
   }
   return masks;
@@ -134,22 +185,23 @@ function lineMasks(open: Uint8Array, fill: Uint8Array, offset: number) {
  * Validity + completed-line mask for every anchor. Once the engine confirms a position is free,
  * a line clears exactly when that shape supplies the number of empty cells in the line.
  */
-function buildTable(board: Board, piece: Piece | null, open: ReturnType<typeof countOpenCells>): PlacementTable {
-  if (!piece) return NO_TABLE;
+function buildTable(board: Board, piece: Piece | null, open: OpenCells): PlacementTable {
+  const size = open.size;
+  const table = new Array<number>(size * size).fill(-1);
+  if (!piece) return table;
   const { shape } = piece;
-  const table = new Array<number>(BOARD_SIZE * BOARD_SIZE).fill(-1);
   const fillRows = new Uint8Array(shape.height);
   const fillCols = new Uint8Array(shape.width);
   for (const [row, col] of shape.cells) {
     fillRows[row]!++;
     fillCols[col]!++;
   }
-  const rowMasks = lineMasks(open.rows, fillRows, 0);
-  const colMasks = lineMasks(open.cols, fillCols, BOARD_SIZE);
-  for (let row = 0; row <= BOARD_SIZE - shape.height; row++) {
-    for (let col = 0; col <= BOARD_SIZE - shape.width; col++) {
+  const rowMasks = lineMasks(open.rows, fillRows, 0, size);
+  const colMasks = lineMasks(open.cols, fillCols, size, size);
+  for (let row = 0; row <= size - shape.height; row++) {
+    for (let col = 0; col <= size - shape.width; col++) {
       if (checkPlacement(board, shape, row, col) !== 'ok') continue;
-      table[row * BOARD_SIZE + col] = open.existing | rowMasks[row]! | colMasks[col]!;
+      table[row * size + col] = orMask(orMask(open.existing, rowMasks[row]!), colMasks[col]!);
     }
   }
   return table;

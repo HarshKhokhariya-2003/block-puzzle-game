@@ -5,4 +5,5 @@ export const STORAGE_KEYS = {
   settings: 'bp:settings',
   stats: 'bp:stats',
   game: 'bp:game',
+  daily: 'bp:daily',
 } as const;

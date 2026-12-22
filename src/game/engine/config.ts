@@ -50,3 +50,38 @@ export const DEFAULT_GENERATOR: GeneratorConfig = {
   fairnessUntil: 0.6,
   crowdedOccupancy: 0.5,
 };
+
+/** Length of a timed run, in milliseconds. */
+export const TIMED_DURATION_MS = 120_000;
+
+/** Board sizes a custom game may use. The classic game always uses BOARD_SIZE. */
+export const MIN_BOARD_SIZE = 8;
+export const MAX_BOARD_SIZE = 10;
+export const DEFAULT_CUSTOM_BOARD_SIZE = 10;
+
+export function isSupportedBoardSize(size: number): boolean {
+  return Number.isInteger(size) && size >= MIN_BOARD_SIZE && size <= MAX_BOARD_SIZE;
+}
+
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+/**
+ * Block-generation presets for custom games. Only the generator changes: scoring is shared
+ * with every mode. Easy favours small pieces and reaches its hardest weights later; hard favours
+ * large pieces from the start and gives the generator less help.
+ */
+export const DIFFICULTY_GENERATORS: Readonly<Record<Difficulty, GeneratorConfig>> = {
+  easy: {
+    ...DEFAULT_GENERATOR,
+    rampScore: 4000,
+    fairnessUntil: 0.85,
+    sizeFactor: { small: [2.2, 1.4], medium: [0.9, 0.9], large: [0.03, 0.5] },
+  },
+  medium: DEFAULT_GENERATOR,
+  hard: {
+    ...DEFAULT_GENERATOR,
+    rampScore: 1500,
+    fairnessUntil: 0.3,
+    sizeFactor: { small: [1.0, 0.35], medium: [1, 1], large: [0.5, 2.0] },
+  },
+};

@@ -12,9 +12,11 @@ interface Props {
   onResume: () => void;
   onRestart: () => void;
   onHome: () => void;
+  /** The daily challenge is one attempt per day, so it cannot be restarted. */
+  canRestart?: boolean;
 }
 
-export function PauseOverlay({ onResume, onRestart, onHome }: Props) {
+export function PauseOverlay({ onResume, onRestart, onHome, canRestart = true }: Props) {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const closeConfirmation = () => setConfirmRestart(false);
 
@@ -30,9 +32,11 @@ export function PauseOverlay({ onResume, onRestart, onHome }: Props) {
         <PreferencesPanel />
         <PrimaryButton label="Resume" onPress={onResume} style={styles.resume} />
         <View style={styles.actions}>
-          <View style={styles.actionSlot}>
-            <PrimaryButton label="Restart" variant="secondary" style={styles.secondary} onPress={() => setConfirmRestart(true)} />
-          </View>
+          {canRestart && (
+            <View style={styles.actionSlot}>
+              <PrimaryButton label="Restart" variant="secondary" style={styles.secondary} onPress={() => setConfirmRestart(true)} />
+            </View>
+          )}
           <View style={styles.actionSlot}>
             <PrimaryButton label="Home" variant="secondary" style={styles.secondary} onPress={onHome} />
           </View>

@@ -249,6 +249,14 @@ describe('settings store', () => {
     useSettingsStore.getState().resetSettings();
     expect(useSettingsStore.getState().haptics).toBe(true);
   });
+
+  it('persists the decision to finish or skip the first-game tutorial', async () => {
+    const settings = useSettingsStore.getState();
+    expect(settings.tutorialFinished).toBe(false);
+    settings.setSetting('tutorialFinished', true);
+    const stored = await AsyncStorage.getItem(STORAGE_KEYS.settings);
+    expect(JSON.parse(stored ?? '{}').state.tutorialFinished).toBe(true);
+  });
 });
 
 describe('formatDuration', () => {

@@ -17,7 +17,7 @@ export function updatePreview(v: SlotDragValues, shared: DragShared, slot: numbe
 
   const c = floatingCenter(v.fingerX.value, v.fingerY.value, s.rows, g.cell, g.lift);
   const f = topLeftToGrid(g, g.boardX, g.boardY, c.x - (s.cols * g.cell) / 2, c.y - (s.rows * g.cell) / 2);
-  const snap = snapAnchor(f.row, f.col, v.snapRow.value, v.snapCol.value, s.rows, s.cols, settings.drag);
+  const snap = snapAnchor(f.row, f.col, v.snapRow.value, v.snapCol.value, s.rows, s.cols, settings.drag, g.boardSize);
 
   if (!snap.inside) {
     if (v.previewOn.value === 1) {
@@ -27,12 +27,12 @@ export function updatePreview(v: SlotDragValues, shared: DragShared, slot: numbe
     return DragPhase.Dragging;
   }
 
-  const code = shared.tables.value[slot]?.[tableIndex(snap.row, snap.col)] ?? -1;
+  const code = shared.tables.value[slot]?.[tableIndex(snap.row, snap.col, g.boardSize)] ?? -1;
   const valid = code >= 0;
   const entering = v.previewOn.value !== 1;
   if (entering || snap.row !== v.snapRow.value || snap.col !== v.snapCol.value) {
     const { anim, drag } = settings;
-    const previous = entering ? -1 : shared.tables.value[slot]?.[tableIndex(v.snapRow.value, v.snapCol.value)] ?? -1;
+    const previous = entering ? -1 : shared.tables.value[slot]?.[tableIndex(v.snapRow.value, v.snapCol.value, g.boardSize)] ?? -1;
     v.snapRow.value = snap.row;
     v.snapCol.value = snap.col;
     v.previewOn.value = 1;

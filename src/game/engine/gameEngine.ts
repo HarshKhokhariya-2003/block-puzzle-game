@@ -5,7 +5,17 @@ import type {
   MoveResult,
   Piece,
 } from '../types/game.types';
-import { DEFAULT_GENERATOR, DEFAULT_SCORING, TRAY_SIZE, type GeneratorConfig, type ScoringConfig } from './config';
+import {
+  BOARD_SIZE,
+  DEFAULT_GENERATOR,
+  DEFAULT_SCORING,
+  DIFFICULTY_GENERATORS,
+  TRAY_SIZE,
+  type Difficulty,
+  isSupportedBoardSize,
+  type GeneratorConfig,
+  type ScoringConfig,
+} from './config';
 import { createEmptyBoard } from './board';
 import { placeShape } from './placement';
 import { clearCompletedLines } from './lineClear';
@@ -21,21 +31,36 @@ export interface EngineConfig {
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = { scoring: DEFAULT_SCORING, generator: DEFAULT_GENERATOR };
 
+/** Engine config for a custom-game difficulty; null (classic) uses the default generator. */
+export function engineConfigFor(difficulty: Difficulty | null): EngineConfig {
+  return difficulty ? { scoring: DEFAULT_SCORING, generator: DIFFICULTY_GENERATORS[difficulty] } : DEFAULT_ENGINE_CONFIG;
+}
+
 function appendRecent(recent: ReadonlyArray<string>, tray: ReadonlyArray<Piece>, window: number): string[] {
   return [...recent, ...tray.map(p => p.shape.id)].slice(-window);
 }
 
-/** Starts a fresh game: empty board, first tray dealt, score 0. Deterministic for a given seed. */
+/**
+ * Starts a fresh game: empty board, first tray dealt, score 0. Deterministic for a given seed.
+ * `boardSize` defaults to the classic 8x8; custom games pass 9..20. `difficulty` is stored on the
+ * state so a restored game keeps the same generator; pass `engineConfigFor(difficulty)` as `config`.
+ */
 export function createNewGame(
   seed: number,
   mode: GameMode = 'classic',
   config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+  boardSize: number = BOARD_SIZE,
+  difficulty: Difficulty | null = null,
 ): GameState {
+  if (boardSize !== BOARD_SIZE && !isSupportedBoardSize(boardSize)) {
+    throw new Error(`Unsupported board size: ${boardSize}`);
+  }
   const rng = createRng(seed);
-  const board = createEmptyBoard();
+  const board = createEmptyBoard(boardSize);
   const tray = generateTray({ board, score: 0, rng, recentShapeIds: [], config: config.generator });
   return {
     mode,
+    difficulty,
     phase: 'ready',
     board,
     tray,
@@ -73,7 +98,7 @@ export function executeMove(
   row: number,
   col: number,
   expectedMoveCount?: number,
-  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+  config: EngineConfig = engineConfigFor(state.difficulty),
 ): MoveResult {
   if (state.phase === 'gameOver') return fail(state, 'game-over');
   if (state.phase === 'paused') return fail(state, 'paused');

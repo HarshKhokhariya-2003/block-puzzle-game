@@ -15,10 +15,11 @@ interface Props {
   label: string;
   onPress: () => void;
   width?: number;
+  disabled?: boolean;
 }
 
 /** The dominant call to action: a gradient face with a solid lip, a slow idle breath and a spring press. */
-export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, width = 280 }: Props) {
+export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, width = 280, disabled = false }: Props) {
   const { height, gradient, lip, breatheScale, breatheMs } = homeTokens.play;
   const motion = useMotionEnabled();
   const focused = useIsFocused();
@@ -28,7 +29,7 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
   const shine = useSharedValue(0);
 
   useEffect(() => {
-    if (!motion || !focused) {
+    if (!motion || !focused || disabled) {
       breathe.value = 0;
       shine.value = 0;
       return;
@@ -43,7 +44,7 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
       cancelAnimation(breathe);
       cancelAnimation(shine);
     };
-  }, [focused, motion, breathe, shine, breatheMs]);
+  }, [disabled, focused, motion, breathe, shine, breatheMs]);
 
   const style = useAnimatedStyle(() => ({
     transform: [{ perspective: 800 }, { rotateX: `${-4 * breathe.value}deg` }, { scale: press.value * (1 + (breatheScale - 1) * breathe.value) }],
@@ -56,6 +57,8 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={() => {
         if (hapticsOn) playHaptic('place');
         onPress();
@@ -63,7 +66,7 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
       onPressIn={() => (press.value = motion ? withSpring(0.96, springs.press) : 1)}
       onPressOut={() => (press.value = motion ? withSpring(1, springs.release) : 1)}
     >
-      <Animated.View style={[styles.shell, { width, height, borderRadius: height / 2, backgroundColor: lip }, style]}>
+      <Animated.View style={[styles.shell, { width, height, borderRadius: height / 2, backgroundColor: lip }, disabled && styles.disabled, style]}>
         <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
           <RoundedRect x={0} y={0} width={width} height={height - 7} r={(height - 7) / 2}>
             <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[...gradient]} />
@@ -81,6 +84,7 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
 });
 
 const styles = StyleSheet.create({
+  disabled: { opacity: 0.55 },
   shell: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', shadowColor: '#FF8A2B', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   gloss: { position: 'absolute', top: 6, left: 18, right: 18, height: '30%', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.22)' },
   shine: { position: 'absolute', top: -10, bottom: -10, width: 46, backgroundColor: 'rgba(255,255,255,0.35)' },

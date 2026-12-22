@@ -6,7 +6,7 @@
 import { BOARD_SIZE } from '../engine/config';
 import type { GameLayout } from './boardLayout';
 
-type GridLayout = Pick<GameLayout, 'boardPadding' | 'cell' | 'blockGap' | 'blockSize'>;
+type GridLayout = Pick<GameLayout, 'boardPadding' | 'cell' | 'blockGap' | 'blockSize'> & { gridCells?: number };
 
 /** Top-left of the drawn block for a cell, in board-canvas pixels. */
 export function cellOrigin(layout: GridLayout, row: number, col: number): { x: number; y: number } {
@@ -25,7 +25,8 @@ export function gridToPixel(layout: GridLayout, row: number, col: number): { x: 
 export function pixelToGrid(layout: GridLayout, x: number, y: number): { row: number; col: number } | null {
   const col = Math.floor((x - layout.boardPadding) / layout.cell);
   const row = Math.floor((y - layout.boardPadding) / layout.cell);
-  if (row < 0 || col < 0 || row >= BOARD_SIZE || col >= BOARD_SIZE) return null;
+  const size = layout.gridCells ?? BOARD_SIZE;
+  if (row < 0 || col < 0 || row >= size || col >= size) return null;
   return { row, col };
 }
 

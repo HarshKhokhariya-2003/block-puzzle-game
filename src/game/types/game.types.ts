@@ -1,6 +1,7 @@
+import type { Difficulty } from '../engine/config';
 import type { Shape } from '../shapes/types';
 
-export type GameMode = 'classic' | 'daily' | 'timed' | 'challenge';
+export type GameMode = 'classic' | 'daily' | 'timed' | 'challenge' | 'custom';
 
 export type GamePhase =
   | 'ready'
@@ -38,6 +39,8 @@ export type Tray = ReadonlyArray<Piece | null>;
 
 export interface GameState {
   readonly mode: GameMode;
+  /** Generator preset for custom games; null for the classic generator. */
+  readonly difficulty: Difficulty | null;
   readonly phase: GamePhase;
   readonly board: Board;
   readonly tray: Tray;

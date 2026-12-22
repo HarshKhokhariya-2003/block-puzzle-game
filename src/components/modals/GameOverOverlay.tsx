@@ -7,6 +7,12 @@ import { colors, radii, spacing, typography } from '../../theme';
 import { cabinetStyles } from '../../theme/cabinetStyles';
 
 interface Props {
+  /** Heading, e.g. "Game over", "Time\u2019s up" or "Daily complete". */
+  title?: string;
+  /** Shown under the heading for a daily game, e.g. when the next one arrives. */
+  note?: string;
+  /** Daily games are one attempt, so "Play again" is hidden. */
+  canRestart?: boolean;
   score: number;
   best: number;
   lines: number;
@@ -16,10 +22,11 @@ interface Props {
   onHome: () => void;
 }
 
-export function GameOverOverlay({ score, best, lines, combo, newBest, onRestart, onHome }: Props) {
+export function GameOverOverlay({ title = 'Game over', note, canRestart = true, score, best, lines, combo, newBest, onRestart, onHome }: Props) {
   return (
     <GameDialog>
-      <Text accessibilityRole="header" style={styles.title}>Game over</Text>
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      {note && <Text style={styles.note}>{note}</Text>}
       {newBest && (
         <View style={styles.record} accessible accessibilityLabel="New best score">
           <Icon name="trophy" size={17} color={colors.accent} />
@@ -35,7 +42,7 @@ export function GameOverOverlay({ score, best, lines, combo, newBest, onRestart,
         <View style={[cabinetStyles.well, styles.stat]}><Text style={styles.value}>{lines}</Text><Text style={styles.label}>Lines cleared</Text></View>
         <View style={[cabinetStyles.well, styles.stat]}><Text style={styles.value}>{combo}</Text><Text style={styles.label}>Best combo</Text></View>
       </View>
-      <PrimaryButton label="Play again" onPress={onRestart} />
+      {canRestart && <PrimaryButton label="Play again" onPress={onRestart} />}
       <PrimaryButton label="Home" variant="secondary" onPress={onHome} />
     </GameDialog>
   );
@@ -43,6 +50,7 @@ export function GameOverOverlay({ score, best, lines, combo, newBest, onRestart,
 
 const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontSize: typography.size.xl, fontWeight: '900', textAlign: 'center' },
+  note: { color: colors.textSecondary, fontSize: typography.size.sm, textAlign: 'center' },
   record: {
     alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
     borderRadius: radii.pill, backgroundColor: 'rgba(255,200,61,0.12)', paddingHorizontal: spacing.md, paddingVertical: spacing.xs,

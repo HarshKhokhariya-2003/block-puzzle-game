@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../common/Icon';
 import { useMotionEnabled } from '../../hooks/useMotionEnabled';
@@ -37,28 +37,38 @@ export function AnimatedNumber({ value, featured = false }: { value: number; fea
   );
 }
 
-function Tile({ icon, label, value, accent, featured = false }: { icon: IconName; label: string; value: number; accent: string; featured?: boolean }) {
-  return (
-    <View style={[styles.tile, featured && styles.feature, { borderBottomColor: accent }]} accessible accessibilityLabel={`${label} ${value}`}>
+interface TileProps { icon: IconName; label: string; value: number; accent: string; featured?: boolean; onPress?: () => void }
+
+function Tile({ icon, label, value, accent, featured = false, onPress }: TileProps) {
+  const content = (
+    <>
       <View style={[styles.iconWell, { backgroundColor: `${accent}26` }]}>
         <Icon name={icon} size={18} color={accent} />
       </View>
       <AnimatedNumber value={value} featured={featured} />
       <Text style={[styles.label, { color: accent }]}>{label}</Text>
-    </View>
+    </>
+  );
+  const style = [styles.tile, featured && styles.feature, { borderBottomColor: accent }];
+  if (!onPress) return <View style={style} accessible accessibilityLabel={`${label} ${value}`}>{content}</View>;
+  return (
+    <Pressable style={({ pressed }) => [style, pressed && styles.pressed]} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={`${label} ${value}, open statistics`}>
+      {content}
+    </Pressable>
   );
 }
 
 /** Compact strip of lifetime numbers, read straight from the persisted stats store. */
-export const PlayerStatistics = React.memo(function PlayerStatisticsImpl() {
+export const PlayerStatistics = React.memo(function PlayerStatisticsImpl({ onOpen }: { onOpen?: () => void }) {
   const bestScore = useStatsStore(s => s.bestScore);
   const gamesPlayed = useStatsStore(s => s.gamesPlayed);
   const linesCleared = useStatsStore(s => s.linesCleared);
   return (
     <View style={styles.row}>
-      <Tile icon="trophy" label="BEST SCORE" value={bestScore} accent={colors.accent} featured />
-      <Tile icon="games" label="GAMES" value={gamesPlayed} accent={colors.block.cyan} />
-      <Tile icon="lines" label="LINES" value={linesCleared} accent={colors.block.green} />
+      <Tile icon="trophy" label="BEST SCORE" value={bestScore} accent={colors.accent} featured onPress={onOpen} />
+      <Tile icon="games" label="GAMES" value={gamesPlayed} accent={colors.block.cyan} onPress={onOpen} />
+      <Tile icon="lines" label="LINES" value={linesCleared} accent={colors.block.green} onPress={onOpen} />
     </View>
   );
 });
@@ -72,6 +82,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
   },
   iconWell: { width: 28, height: 28, borderRadius: radii.sm, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   feature: { flex: 1.5, backgroundColor: '#322C3F', borderTopColor: '#927754' },
   featureValue: { color: colors.accent, fontSize: typography.size.xl },
   number: { alignSelf: 'stretch' },

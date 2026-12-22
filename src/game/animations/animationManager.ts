@@ -63,11 +63,11 @@ export function resultsDelay(move: MoveSuccess | null, motion: boolean, lowEffec
   return clearDuration + 70;
 }
 
-/** Intersections use the first sweep to reach them and keep one visual cell. */
-export function sweepDistance(cell: Position, rows: readonly number[], cols: readonly number[]) {
-  const rowDistance = rows.includes(cell.row) ? cell.col : BOARD_SIZE;
-  const colDistance = cols.includes(cell.col) ? cell.row : BOARD_SIZE;
-  return Math.min(rowDistance, colDistance) / (BOARD_SIZE - 1);
+/** Intersections use the first sweep to reach them and keep one visual cell. `size` is cells per side. */
+export function sweepDistance(cell: Position, rows: readonly number[], cols: readonly number[], size: number = BOARD_SIZE) {
+  const rowDistance = rows.includes(cell.row) ? cell.col : size;
+  const colDistance = cols.includes(cell.col) ? cell.row : size;
+  return Math.min(rowDistance, colDistance) / (size - 1);
 }
 
 /** Draw only cells that have stayed empty since this clear. A later piece owns its whole cell. */

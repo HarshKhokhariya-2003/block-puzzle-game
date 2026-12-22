@@ -1,5 +1,4 @@
 import type { Board, ClearedCell } from '../types/game.types';
-import { BOARD_SIZE } from './config';
 import { withCells } from './board';
 
 export interface LineScan {
@@ -8,14 +7,15 @@ export interface LineScan {
 }
 
 export function findCompleteLines(board: Board): LineScan {
+  const size = board.length;
   const rows: number[] = [];
   const cols: number[] = [];
-  for (let r = 0; r < BOARD_SIZE; r++) {
+  for (let r = 0; r < size; r++) {
     if ((board[r] as ReadonlyArray<unknown>).every(c => c !== null)) rows.push(r);
   }
-  for (let c = 0; c < BOARD_SIZE; c++) {
+  for (let c = 0; c < size; c++) {
     let full = true;
-    for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let r = 0; r < size; r++) {
       if ((board[r] as ReadonlyArray<unknown>)[c] === null) {
         full = false;
         break;
@@ -46,16 +46,17 @@ export function clearCompletedLines(board: Board): ClearResult {
   if (rows.length === 0 && cols.length === 0) {
     return { board, clearedRows: [], clearedCols: [], clearedCells: [], lineCount: 0 };
   }
+  const size = board.length;
   const seen = new Set<number>();
   const clearedCells: ClearedCell[] = [];
   const add = (row: number, col: number) => {
-    const key = row * BOARD_SIZE + col;
+    const key = row * size + col;
     if (seen.has(key)) return;
     seen.add(key);
     clearedCells.push({ row, col, color: (board[row] as ReadonlyArray<number>)[col] as number });
   };
-  for (const r of rows) for (let c = 0; c < BOARD_SIZE; c++) add(r, c);
-  for (const c of cols) for (let r = 0; r < BOARD_SIZE; r++) add(r, c);
+  for (const r of rows) for (let c = 0; c < size; c++) add(r, c);
+  for (const c of cols) for (let r = 0; r < size; r++) add(r, c);
   return {
     board: withCells(board, clearedCells, null),
     clearedRows: rows,

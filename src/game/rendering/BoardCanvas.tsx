@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Canvas, Group, PaintStyle, Picture, Skia } from '@shopify/react-native-skia';
 import type { Board, MoveSuccess } from '../types/game.types';
-import { BOARD_SIZE } from '../engine/config';
 import { computeBoardGeometry, type GameLayout } from '../layout/boardLayout';
 import { cellOrigin } from '../layout/coordinateUtils';
 import { getBlockPicture } from './BlockRenderer';
@@ -64,7 +63,7 @@ export const BoardDrawing = React.memo(function BoardDrawingImpl({ board, layout
   const clearResult = clear?.result;
   const finishClear = useCallback(() => setFinishedClear(clearResult ?? null), [clearResult]);
   const landed = useMemo(() => motion && landing && landing !== settledMove
-    ? new Set(landing.placedCells.map(cell => cell.row * BOARD_SIZE + cell.col)) : null, [landing, motion, settledMove]);
+    ? new Set(landing.placedCells.map(cell => cell.row * layout.gridCells + cell.col)) : null, [landing, layout.gridCells, motion, settledMove]);
   const occupied = useMemo(() => occupiedCells(board), [board]);
   const visibleClear = useMemo(() => clearResult && clearResult !== finishedClear ? {
     ...clearResult, clearedCells: exposedClearCells(clearResult, board),
@@ -74,7 +73,7 @@ export const BoardDrawing = React.memo(function BoardDrawingImpl({ board, layout
     const canvas = recorder.beginRecording();
     const look = simple ? SIMPLE_LOOK : {};
     for (const cell of occupied) {
-      if (landed?.has(cell.row * BOARD_SIZE + cell.col)) continue;
+      if (landed?.has(cell.row * layout.gridCells + cell.col)) continue;
       const { x, y } = cellOrigin(layout, cell.row, cell.col);
       canvas.save();
       canvas.translate(x, y);
@@ -90,7 +89,7 @@ export const BoardDrawing = React.memo(function BoardDrawingImpl({ board, layout
       <Picture picture={base} />
       <Picture picture={settled} />
       {landed && landing && (
-        <LandingBlocks key={`landing:${landing.state.moveCount}`} cells={occupied.filter(c => landed.has(c.row * BOARD_SIZE + c.col))}
+        <LandingBlocks key={`landing:${landing.state.moveCount}`} cells={occupied.filter(c => landed.has(c.row * layout.gridCells + c.col))}
           layout={layout} simple={!!simple} onComplete={finishLanding} />
       )}
       {clear && visibleClear && (

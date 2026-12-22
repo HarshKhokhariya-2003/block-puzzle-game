@@ -15,18 +15,53 @@ import { resultsDelay } from '../game/animations/animationManager';
 import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { useGameStore } from '../store/gameStore';
 import { useSettingsStore } from '../store/settingsStore';
+import { dailySeed, localDateKey } from '../game/daily';
+import { FirstGameTutorial } from './FirstGameTutorial';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Game'>;
 
-export function GameScreen({ navigation, route }: Props) {
+function elapsedTimeNow() {
+  const runtime = globalThis as typeof globalThis & { performance?: { now(): number } };
+  return Math.floor(runtime.performance?.now() ?? Date.now());
+}
+
+export function GameScreen(props: Props) {
+  const mode = props.route.params?.mode ?? 'classic';
+  const newClassic = mode === 'classic' && !props.route.params?.resume;
+  const finished = useSettingsStore(s => s.tutorialFinished);
+  const setSetting = useSettingsStore(s => s.setSetting);
+  const [enteredGame, setEnteredGame] = useState(false);
+  const [hydrated, setHydrated] = useState(useSettingsStore.persist.hasHydrated);
+  useEffect(() => {
+    const unsubscribe = useSettingsStore.persist.onFinishHydration(() => setHydrated(true));
+    setHydrated(useSettingsStore.persist.hasHydrated());
+    return unsubscribe;
+  }, []);
+  useEffect(() => {
+    if (!newClassic || (hydrated && finished)) setEnteredGame(true);
+  }, [finished, hydrated, newClassic]);
+  if (!enteredGame && newClassic && !hydrated) return <GameBackground />;
+  if (!enteredGame && newClassic && !finished) {
+    return <FirstGameTutorial onFinish={() => {
+      setSetting('tutorialFinished', true);
+      setEnteredGame(true);
+    }} />;
+  }
+  return <ActiveGameScreen {...props} />;
+}
+
+function ActiveGameScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const mode = route.params?.mode ?? 'classic';
+  const timed = mode === 'timed';
+  // The grid size follows the active game: 8 for classic, 9..20 for a custom game.
+  const gridCells = useGameStore(s => s.board.length);
   const layout = useMemo(
-    () => computeGameLayout({ width, height, insetTop: insets.top, insetBottom: insets.bottom }),
-    [width, height, insets.top, insets.bottom],
+    () => computeGameLayout({ width, height, insetTop: insets.top, insetBottom: insets.bottom, gridCells, timed }),
+    [width, height, insets.top, insets.bottom, gridCells, timed],
   );
 
-  const mode = route.params?.mode ?? 'classic';
   // Selective subscriptions: each piece of the UI re-renders only for the state it shows.
   const startNewGame = useGameStore(s => s.startNewGame);
   const continueSavedGame = useGameStore(s => s.continueSavedGame);
@@ -52,26 +87,65 @@ export function GameScreen({ navigation, route }: Props) {
   const maxCombo = useGameStore(s => s.maxCombo);
   const newBest = useGameStore(s => s.newBest);
   const placeBlock = useGameStore(s => s.placeBlock);
+  const timeUp = useGameStore(s => s.timeLeftMs === 0);
+  const timedStart = useGameStore(s => s.mode === 'timed' ? s.startedAt : null);
+  const tickTimed = useGameStore(s => s.tickTimed);
+  const advanceTimer = useRef<(() => void) | null>(null);
+  const pauseRun = useCallback(() => {
+    advanceTimer.current?.();
+    pauseGame();
+  }, [pauseGame]);
+  const commitMove = useCallback((slot: number, row: number, col: number) => {
+    advanceTimer.current?.();
+    return placeBlock(slot, row, col);
+  }, [placeBlock]);
   const lowEffects = useSettingsStore(s => s.lowEffects);
   const focused = useIsFocused();
   const motion = useMotionEnabled();
 
   const resume = route.params?.resume ?? false;
+  const daily = mode === 'daily';
+  const boardSize = route.params?.boardSize;
+  const difficulty = route.params?.difficulty ?? null;
   useEffect(() => {
     resumedAtMove.current = 0;
-    if (!resume) startNewGame(mode);
-    else if (continueSavedGame()) resumedAtMove.current = useGameStore.getState().moveCount;
-    else navigation.popTo('Home');
-  }, [continueSavedGame, mode, navigation, resume, startNewGame]);
+    // The daily challenge uses the same seed for everyone on the same local date.
+    const seed = mode === 'daily' ? dailySeed(localDateKey()) : undefined;
+    if (resume) {
+      if (continueSavedGame()) resumedAtMove.current = useGameStore.getState().moveCount;
+      else navigation.popTo('Home');
+    } else if (!startNewGame(mode, seed, { boardSize, difficulty })) navigation.popTo('Home');
+  }, [boardSize, continueSavedGame, difficulty, mode, navigation, resume, startNewGame]);
 
   useGameFeedback(focused);
 
+  // Measure actual foreground time, including delayed ticks. Pausing flushes the last partial tick.
+  useEffect(() => {
+    if (!timed || timedStart === null || !ready || !focused) return undefined;
+    let last = elapsedTimeNow();
+    const advance = () => {
+      const now = elapsedTimeNow();
+      const delta = now - last;
+      last = now;
+      tickTimed(delta);
+    };
+    advanceTimer.current = advance;
+    const id = setInterval(advance, 250);
+    return () => {
+      clearInterval(id);
+      advanceTimer.current = null;
+    };
+  }, [focused, ready, timed, timedStart, tickTimed]);
+
+  // Leaving the app pauses a timed run, so time spent away does not count against the player.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') saveProgress();
+      if (state === 'active') return;
+      if (useGameStore.getState().timeLeftMs !== null) pauseRun();
+      else saveProgress();
     });
     return () => subscription.remove();
-  }, [saveProgress]);
+  }, [pauseRun, saveProgress]);
 
   // Show the game-over card shortly after the last piece lands so the final move stays visible.
   const [showGameOver, setShowGameOver] = useState(false);
@@ -88,6 +162,11 @@ export function GameScreen({ navigation, route }: Props) {
     resumedAtMove.current = 0;
     resetGame();
   }, [resetGame]);
+  // Settings pauses the run first, so the clock and moves stop while the menu is open.
+  const openSettings = useCallback(() => {
+    pauseRun();
+    navigation.navigate('Settings');
+  }, [navigation, pauseRun]);
   const goHome = useCallback(() => {
     saveProgress();
     navigation.popTo('Home');
@@ -99,18 +178,19 @@ export function GameScreen({ navigation, route }: Props) {
       const phase = useGameStore.getState().phase;
       if (phase === 'gameOver') goHome();
       else if (phase === 'paused') resumeGame();
-      else pauseGame();
+      else pauseRun();
       return true;
     });
     return () => sub.remove();
-  }, [goHome, pauseGame, resumeGame]));
+  }, [goHome, pauseRun, resumeGame]));
 
   return (
     <GameBackground ambient={focused && ready && !lowEffects}>
       <View importantForAccessibility={paused || showGameOver ? 'no-hide-descendants' : 'auto'} style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingHorizontal: layout.margin }]}>
         <View style={[styles.headerSlot, { height: layout.headerHeight }]}>
-          <GameHUD score={score} best={best} combo={combo} gain={gain} moveKey={moveCount} animateScore={lastMove !== null}
-            recordMove={recordMove != null && recordMove > resumedAtMove.current ? recordMove : null} onPause={pauseGame} />
+          <GameHUD score={score} best={best} combo={combo} gain={gain} moveKey={moveCount} animateScore={lastMove !== null} timed={timed}
+            onSettings={openSettings}
+            recordMove={recordMove != null && recordMove > resumedAtMove.current ? recordMove : null} onPause={pauseRun} />
         </View>
         <View style={styles.playArea}>
           <GameInteractionLayer
@@ -118,7 +198,7 @@ export function GameScreen({ navigation, route }: Props) {
             tray={tray}
             layout={layout}
             enabled={ready}
-            place={placeBlock}
+            place={commitMove}
             lastMove={lastMove}
             lastClear={lastClear}
             recordMove={recordMove != null && recordMove > resumedAtMove.current ? recordMove : null}
@@ -127,8 +207,15 @@ export function GameScreen({ navigation, route }: Props) {
           />
         </View>
       </View>
-      {paused && <PauseOverlay onResume={resumeGame} onRestart={restart} onHome={goHome} />}
-      {showGameOver && <GameOverOverlay score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={restart} onHome={goHome} />}
+      {paused && <PauseOverlay onResume={resumeGame} onRestart={restart} onHome={goHome} canRestart={!daily} />}
+      {showGameOver && (
+        <GameOverOverlay
+          title={timeUp ? 'Time\u2019s up' : daily ? 'Daily complete' : 'Game over'}
+          note={daily ? 'Come back tomorrow for a new challenge.' : undefined}
+          canRestart={!daily}
+          score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={restart} onHome={goHome}
+        />
+      )}
     </GameBackground>
   );
 }

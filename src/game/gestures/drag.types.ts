@@ -40,6 +40,8 @@ export interface DragGeometry {
   readonly boardX: number;
   readonly boardY: number;
   readonly boardPadding: number;
+  /** Cells per board side (8 for the classic game, 9..20 for custom games). */
+  readonly boardSize: number;
   readonly cell: number;
   readonly lift: number;
   readonly slots: ReadonlyArray<SlotGeometry>;

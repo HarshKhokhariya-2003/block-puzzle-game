@@ -1,6 +1,5 @@
 import { blockTokens } from '../../theme/gameTokens';
 import type { Board } from '../types/game.types';
-import { BOARD_SIZE } from '../engine/config';
 
 /** Optional look overrides shared by every place a block is drawn. */
 export interface BlockLook {
@@ -54,9 +53,10 @@ export interface OccupiedCell {
 /** Row-major list of occupied cells; the board renderer draws exactly these. */
 export function occupiedCells(board: Board): OccupiedCell[] {
   const out: OccupiedCell[] = [];
-  for (let row = 0; row < BOARD_SIZE; row++) {
+  const size = board.length;
+  for (let row = 0; row < size; row++) {
     const r = board[row] as ReadonlyArray<number | null>;
-    for (let col = 0; col < BOARD_SIZE; col++) {
+    for (let col = 0; col < size; col++) {
       const color = r[col];
       if (color !== null && color !== undefined) out.push({ row, col, color });
     }

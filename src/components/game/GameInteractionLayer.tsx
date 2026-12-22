@@ -4,13 +4,14 @@ import { Canvas, Group, LinearGradient, RoundedRect, Skia, vec } from '@shopify/
 import type { Board, MoveResult, MoveSuccess, Tray } from '../../game/types/game.types';
 import type { GameLayout } from '../../game/layout/boardLayout';
 import { computeTrayLayout } from '../../game/layout/trayLayout';
+import { cellOrigin } from '../../game/layout/coordinateUtils';
 import { BoardDrawing } from '../../game/rendering/BoardCanvas';
 import { FloatingBlock } from '../../game/rendering/FloatingBlock';
 import { AnimatedGhost } from '../../game/rendering/GhostPreview';
 import { LineHighlight } from '../../game/rendering/LineHighlight';
 import { useBlockDrag } from '../../game/gestures/useBlockDrag';
 import { useDragCoordinates } from '../../game/gestures/useDragCoordinates';
-import { buildPlacementTables } from '../../game/gestures/dragMath';
+import { buildPlacementTables, tableIndex } from '../../game/gestures/dragMath';
 import { defaultDragConfig } from '../../game/gestures/dragConfig';
 import { pieceKey } from '../../game/gestures/pieceKey';
 import { useMotionEnabled } from '../../hooks/useMotionEnabled';
@@ -32,6 +33,7 @@ interface Props {
   lastMove: MoveSuccess | null;
   lastClear: MoveSuccess | null;
   recordMove: number | null;
+  practiceTarget?: { slot: number; row: number; col: number };
 }
 
 /** Publishes gesture targets after Skia commits the board and tray together. */
@@ -49,12 +51,19 @@ function ScenePresentation({ move, onPresented }: {
 }
 
 /** Board, tray, and floating piece share one Skia scene so a move is presented in one frame. */
-export function GameInteractionLayer({ board, tray, layout, enabled, place, screenOffset, lowEffects, lastMove, lastClear, recordMove }: Props) {
+export function GameInteractionLayer({ board, tray, layout, enabled, place, screenOffset, lowEffects, lastMove, lastClear, recordMove, practiceTarget }: Props) {
   const { width, height } = useWindowDimensions();
   const motion = useMotionEnabled();
   const { geometry, boardOrigin, trayOrigin, onBoardLayout, onTrayLayout } = useDragCoordinates(layout, tray, defaultDragConfig);
-  const tables = useMemo(() => buildPlacementTables(board, tray), [board, tray]);
-  const drag = useBlockDrag({ geometry, tables, enabled, motionEnabled: motion, place, onDrop: playDropFeedback });
+  const tables = useMemo(() => {
+    const next = buildPlacementTables(board, tray);
+    if (!practiceTarget) return next;
+    const targetIndex = tableIndex(practiceTarget.row, practiceTarget.col, board.length);
+    return next.map((table, slot) => table.map((mask, index) => (
+      slot === practiceTarget.slot && index === targetIndex ? mask : -1
+    )));
+  }, [board, practiceTarget, tray]);
+  const drag = useBlockDrag({ geometry, tables, enabled, motionEnabled: motion, place, onDrop: practiceTarget ? undefined : playDropFeedback });
 
   const animation = useMemo(() => lastMove && describeMove(lastMove, recordMove), [lastMove, recordMove]);
   const showRecord = animation?.events.includes('HIGH_SCORE_REACHED');
@@ -71,6 +80,7 @@ export function GameInteractionLayer({ board, tray, layout, enabled, place, scre
   const shelfHeight = layout.trayHeight * 0.83;
   const joinY = boardOrigin.y + layout.boardSize - 22;
   const joinHeight = trayOrigin.y + shelfY + 22 - joinY;
+  const target = practiceTarget && enabled ? cellOrigin(layout, practiceTarget.row, practiceTarget.col) : null;
 
   return (
     <View style={[styles.fill, { paddingTop: layout.gap }]}>
@@ -97,6 +107,14 @@ export function GameInteractionLayer({ board, tray, layout, enabled, place, scre
             <BoardDrawing board={board} layout={layout} simple={lowEffects} clear={clear}
               landing={animation?.events.includes('BLOCK_PLACED') ? animation.move : null}
               record={animation?.events.includes('HIGH_SCORE_REACHED') ? animation.move : null} motion={motion} />
+            {target && (
+              <>
+                <RoundedRect x={target.x} y={target.y} width={layout.blockSize} height={layout.blockSize}
+                  r={layout.blockSize * 0.21} color="#FFD47C33" />
+                <RoundedRect x={target.x + 1} y={target.y + 1} width={layout.blockSize - 2} height={layout.blockSize - 2}
+                  r={layout.blockSize * 0.21} color={cabinet.scoreGold} style="stroke" strokeWidth={2} />
+              </>
+            )}
           </Group>
           <Group transform={[{ translateX: trayOrigin.x }, { translateY: trayOrigin.y }]}>
             <RoundedRect x={2} y={shelfY + 5} width={shelfWidth} height={shelfHeight} r={17} color={cabinet.bottomLip} />
@@ -126,7 +144,7 @@ export function GameInteractionLayer({ board, tray, layout, enabled, place, scre
         </Group>
         <ScenePresentation move={lastMove} onPresented={drag.onScenePresented} />
       </Canvas>
-      {!showRecord && animation?.events.includes('COMBO_TRIGGERED') && (
+      {!practiceTarget && !showRecord && animation?.events.includes('COMBO_TRIGGERED') && (
         <LineClearReward key={animation.move.state.moveCount} lines={animation.move.linesCleared}
           points={animation.move.points.total} combo={animation.move.combo.after}
           centerY={boardOrigin.y + layout.boardSize / 2} boardSize={layout.boardSize} motion={motion} lowEffects={lowEffects} />

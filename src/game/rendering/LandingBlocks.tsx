@@ -4,7 +4,6 @@ import { interpolate, useDerivedValue, type SharedValue } from 'react-native-rea
 import type { GameLayout } from '../layout/boardLayout';
 import type { ClearedCell } from '../types/game.types';
 import { cellOrigin } from '../layout/coordinateUtils';
-import { BOARD_SIZE } from '../engine/config';
 import { defaultAnimationConfig } from '../animations/animationConfig';
 import { useVisualProgress } from '../../hooks/useVisualProgress';
 import { ParticleSystem } from '../effects/ParticleSystem';
@@ -30,14 +29,15 @@ export function LandingBlocks({ cells, layout, simple, onComplete }: {
   }), [cells, layout]);
   const rim = useMemo(() => {
     const builder = Skia.PathBuilder.Make();
-    const occupied = new Set(cells.map(cell => cell.row * BOARD_SIZE + cell.col));
+    const gridCells = layout.gridCells;
+    const occupied = new Set(cells.map(cell => cell.row * gridCells + cell.col));
     const seen = new Set(occupied);
     for (const cell of cells) {
       for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
         const row = cell.row + dr;
         const col = cell.col + dc;
-        const key = row * BOARD_SIZE + col;
-        if (row < 0 || col < 0 || row >= BOARD_SIZE || col >= BOARD_SIZE || seen.has(key)) continue;
+        const key = row * gridCells + col;
+        if (row < 0 || col < 0 || row >= gridCells || col >= gridCells || seen.has(key)) continue;
         seen.add(key);
         const { x, y } = cellOrigin(layout, row, col);
         const size = layout.blockSize;
