@@ -280,10 +280,12 @@ describe('settings store', () => {
     expect(useSettingsStore.getState().haptics).toBe(true);
   });
 
-  it('persists the decision to finish or skip the first-game tutorial', async () => {
+  it('remembers that the first-game tutorial was shown across a settings reset and reload', async () => {
     const settings = useSettingsStore.getState();
     expect(settings.tutorialFinished).toBe(false);
     settings.setSetting('tutorialFinished', true);
+    settings.resetSettings();
+    expect(useSettingsStore.getState().tutorialFinished).toBe(true);
     const stored = await AsyncStorage.getItem(STORAGE_KEYS.settings);
     expect(JSON.parse(stored ?? '{}').state.tutorialFinished).toBe(true);
   });

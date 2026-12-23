@@ -49,12 +49,7 @@ export function GridSizePicker({ value, onChange }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.header}>
-        <Text style={styles.label}>GRID SIZE</Text>
-        <Text style={styles.value} accessibilityLiveRegion="polite" accessibilityLabel={`Grid ${value} by ${value}`}>
-          {value} × {value}
-        </Text>
-      </View>
+      <Text accessibilityRole="header" style={styles.label}>GRID SIZE</Text>
       <View style={styles.controls}>
         <Pressable
           accessibilityRole="button"
@@ -98,34 +93,35 @@ export function GridSizePicker({ value, onChange }: Props) {
         </Pressable>
       </View>
       <View style={styles.range}>
-        <Text style={styles.rangeText}>{MIN_BOARD_SIZE} × {MIN_BOARD_SIZE}</Text>
-        <Text style={styles.rangeText}>{MAX_BOARD_SIZE} × {MAX_BOARD_SIZE}</Text>
+        {Array.from({ length: MAX_BOARD_SIZE - MIN_BOARD_SIZE + 1 }, (_, index) => {
+          const size = MIN_BOARD_SIZE + index;
+          return <Text key={size} style={[styles.rangeText, value === size && styles.activeRange]}>{size} × {size}</Text>;
+        })}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', gap: spacing.sm },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  wrap: { width: '100%', gap: spacing.xs },
   label: { color: colors.textSecondary, fontSize: typography.size.xs, fontWeight: '900', letterSpacing: 1.5 },
-  value: { color: colors.accent, fontSize: typography.size.xl, fontWeight: '900' },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   stepButton: {
-    width: 40, height: 40, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center',
+    width: 44, height: 44, borderRadius: radii.md, alignItems: 'center', justifyContent: 'center',
     backgroundColor: cabinet.buttonFace, borderBottomWidth: 4, borderBottomColor: cabinet.buttonLip,
   },
   stepText: { color: cabinet.buttonInk, fontSize: typography.size.lg, fontWeight: '900' },
   pressed: { opacity: 0.8 },
   disabled: { opacity: 0.35 },
   track: { flex: 1, height: 44, justifyContent: 'center' },
-  rail: { position: 'absolute', left: 0, right: 0, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: cabinet.inset },
-  fill: { position: 'absolute', left: 0, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: colors.accent },
-  tick: { position: 'absolute', top: 22 - TRACK_HEIGHT / 2 - 6, width: 3, height: 3, borderRadius: 2, backgroundColor: colors.textSecondary, opacity: 0.6 },
+  rail: { position: 'absolute', top: 22 - TRACK_HEIGHT / 2, left: 0, right: 0, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: cabinet.edge },
+  fill: { position: 'absolute', top: 22 - TRACK_HEIGHT / 2, left: 0, height: TRACK_HEIGHT, borderRadius: TRACK_HEIGHT / 2, backgroundColor: colors.accent },
+  tick: { position: 'absolute', top: 20.5, width: 3, height: 3, borderRadius: 2, backgroundColor: cabinet.inset },
   thumb: {
     position: 'absolute', top: 22 - THUMB / 2, width: THUMB, height: THUMB, borderRadius: THUMB / 2,
     backgroundColor: colors.textPrimary, borderWidth: 3, borderColor: colors.accent,
   },
-  range: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 40 + spacing.sm },
+  range: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 44 + spacing.sm },
   rangeText: { color: colors.textSecondary, fontSize: typography.size.xs },
+  activeRange: { color: colors.accent, fontWeight: '800' },
 });

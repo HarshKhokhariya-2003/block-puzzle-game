@@ -35,7 +35,7 @@ export function GameScreen(props: Props) {
   const newClassic = mode === 'classic' && !props.route.params?.resume;
   const finished = useSettingsStore(s => s.tutorialFinished);
   const setSetting = useSettingsStore(s => s.setSetting);
-  const [enteredGame, setEnteredGame] = useState(false);
+  const [screen, setScreen] = useState<'pending' | 'tutorial' | 'game'>(newClassic ? 'pending' : 'game');
   const [hydrated, setHydrated] = useState(useSettingsStore.persist.hasHydrated);
   useEffect(() => {
     const unsubscribe = useSettingsStore.persist.onFinishHydration(() => setHydrated(true));
@@ -43,14 +43,12 @@ export function GameScreen(props: Props) {
     return unsubscribe;
   }, []);
   useEffect(() => {
-    if (!newClassic || (hydrated && finished)) setEnteredGame(true);
-  }, [finished, hydrated, newClassic]);
-  if (!enteredGame && newClassic && !hydrated) return <GameBackground />;
-  if (!enteredGame && newClassic && !finished) {
-    return <FirstGameTutorial onFinish={() => {
-      setSetting('tutorialFinished', true);
-      setEnteredGame(true);
-    }} />;
+    if (screen === 'pending' && hydrated) setScreen(finished ? 'game' : 'tutorial');
+    if (screen === 'tutorial' && !finished) setSetting('tutorialFinished', true);
+  }, [finished, hydrated, screen, setSetting]);
+  if (screen === 'pending') return <GameBackground />;
+  if (screen === 'tutorial') {
+    return <FirstGameTutorial onFinish={() => setScreen('game')} />;
   }
   return <ActiveGameScreen {...props} />;
 }
@@ -112,7 +110,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   const trayBottom = insets.top + layout.headerHeight + layout.gap
     + layout.boardSize + Math.round(layout.gap * 0.35) + layout.trayHeight;
   const bannerBottom = insets.bottom + GAMEPLAY_BANNER_BOTTOM_GAP;
-  const showGameplayBanner = __DEV__ && mode === 'classic' && focused && ready
+  const showGameplayBanner = __DEV__ && focused && ready
     && width - insets.left - insets.right >= GAMEPLAY_BANNER_WIDTH
     && height - bannerBottom - GAMEPLAY_BANNER_HEIGHT - trayBottom >= GAMEPLAY_BANNER_TRAY_GAP;
 

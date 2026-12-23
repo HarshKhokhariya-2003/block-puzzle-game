@@ -10,6 +10,7 @@ export interface SettingsState {
   haptics: boolean;
   reducedMotion: boolean;
   lowEffects: boolean;
+  /** The first-game tutorial has already been shown on this installation. */
   tutorialFinished: boolean;
   /** Last grid size chosen for a custom game (9..20). */
   customBoardSize: number;
@@ -38,7 +39,7 @@ export const useSettingsStore = create<SettingsState & SettingsActions>()(
     set => ({
       ...defaultSettings,
       setSetting: (key, value) => set({ [key]: value } as Partial<SettingsState>),
-      resetSettings: () => set(defaultSettings),
+      resetSettings: () => set(state => ({ ...defaultSettings, tutorialFinished: state.tutorialFinished })),
     }),
     {
       name: STORAGE_KEYS.settings,

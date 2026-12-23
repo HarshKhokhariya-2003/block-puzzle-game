@@ -7,28 +7,30 @@ import { colors, radii, spacing, typography } from '../../theme';
 import { cabinet } from '../../theme/colors';
 import { springs } from '../../theme/gameTokens';
 
-export const DIFFICULTY_INFO: Readonly<Record<Difficulty, { title: string; description: string; color: string; pips: number }>> = {
+export const DIFFICULTY_INFO: Readonly<Record<Difficulty, { title: string; description: string; color: string }>> = {
   easy: {
     title: 'EASY',
     description: 'Forgiving. Small, simple pieces come up often.',
     color: colors.block.green,
-    pips: 1,
   },
   medium: {
     title: 'MEDIUM',
     description: 'Balanced. A mix of simple and tricky shapes.',
     color: colors.accent,
-    pips: 2,
   },
   hard: {
     title: 'HARD',
     description: 'Demanding. Large, awkward pieces and less help.',
     color: colors.block.red,
-    pips: 3,
   },
 };
 
 const ORDER: readonly Difficulty[] = ['easy', 'medium', 'hard'];
+const PIECE_CELLS = {
+  easy: [{ top: 15, left: 15 }],
+  medium: [{ top: 15, left: 7 }, { top: 15, left: 23 }],
+  hard: [{ top: 7, left: 7 }, { top: 23, left: 7 }, { top: 23, left: 23 }],
+} as const;
 
 interface Props {
   value: Difficulty;
@@ -57,8 +59,7 @@ function DifficultyCard({ difficulty, selected, onPress }: { difficulty: Difficu
   }, [lift, motion, selected]);
 
   const animated = useAnimatedStyle(() => ({
-    transform: [{ translateY: -4 * lift.value }, { scale: press.value }],
-    opacity: 0.6 + 0.4 * lift.value,
+    transform: [{ translateY: -2 * lift.value }, { scale: press.value }],
   }));
 
   const onPressIn = () => {
@@ -72,7 +73,7 @@ function DifficultyCard({ difficulty, selected, onPress }: { difficulty: Difficu
     <Pressable
       accessibilityRole="radio"
       accessibilityLabel={`${info.title} difficulty. ${info.description}`}
-      accessibilityState={{ selected }}
+      accessibilityState={{ checked: selected }}
       onPress={onPress}
       onPressIn={onPressIn}
       onPressOut={onPressOut}
@@ -81,14 +82,22 @@ function DifficultyCard({ difficulty, selected, onPress }: { difficulty: Difficu
       <Animated.View
         style={[
           styles.card,
-          { borderColor: selected ? info.color : cabinet.edge, borderBottomColor: selected ? info.color : cabinet.inset },
-          selected && styles.selectedFill,
+          selected && {
+            borderColor: info.color,
+            borderBottomColor: shade(info.color),
+            backgroundColor: colors.surfaceAlt,
+          },
           animated,
         ]}
       >
-        <View style={styles.pips}>
-          {Array.from({ length: info.pips }, (_, i) => (
-            <View key={i} style={[styles.pip, { backgroundColor: info.color, borderBottomColor: shade(info.color) }]} />
+        <View style={[styles.marker, selected && { borderColor: info.color }]} pointerEvents="none">
+          {selected && <View style={[styles.markerDot, { backgroundColor: info.color }]} />}
+        </View>
+        <View style={[styles.pieceWell, { backgroundColor: `${info.color}1F` }]} pointerEvents="none">
+          {PIECE_CELLS[difficulty].map(({ top, left }) => (
+            <View key={`${top}:${left}`} style={[styles.cell, {
+              top, left, backgroundColor: info.color, borderBottomColor: shade(info.color),
+            }]} />
           ))}
         </View>
         <Text style={[styles.title, { color: selected ? info.color : colors.textPrimary }]}>{info.title}</Text>
@@ -109,18 +118,29 @@ const styles = StyleSheet.create({
   cardSlot: { flex: 1 },
   card: {
     flex: 1,
-    minHeight: 150,
-    padding: spacing.sm,
+    minHeight: 148,
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
     alignItems: 'center',
     gap: spacing.xs,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    backgroundColor: cabinet.inset,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: cabinet.subtleEdge,
+    borderBottomWidth: 4,
+    borderBottomColor: cabinet.bottomLip,
+    backgroundColor: colors.surface,
   },
-  selectedFill: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  pips: { flexDirection: 'row', gap: 3, height: 26, alignItems: 'flex-end' },
-  pip: { width: 18, height: 18, borderRadius: 4, borderBottomWidth: 4 },
-  title: { fontSize: typography.size.md, fontWeight: '900', letterSpacing: 1.5, marginTop: spacing.xs },
+  marker: {
+    position: 'absolute', top: 8, right: 8, width: 14, height: 14, borderRadius: 7,
+    borderWidth: 1, borderColor: cabinet.edge, alignItems: 'center', justifyContent: 'center',
+  },
+  markerDot: { width: 6, height: 6, borderRadius: 3 },
+  pieceWell: { width: 44, height: 44, borderRadius: radii.md },
+  cell: {
+    position: 'absolute', width: 14, height: 14, borderRadius: 4,
+    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.42)', borderBottomWidth: 3,
+  },
+  title: { fontSize: typography.size.md, fontWeight: '900', letterSpacing: 0.5, marginTop: spacing.xs },
   description: { color: colors.textSecondary, fontSize: typography.size.xs, textAlign: 'center', lineHeight: 15 },
 });
