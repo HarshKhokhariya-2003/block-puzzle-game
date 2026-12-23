@@ -1,8 +1,13 @@
 {
   "name": "BlockPuzzleGame",
   "displayName": "Blockpatch",
+  "androidAdUnits": {
+    "banner": "ca-app-pub-5594088118480842/5667927789",
+    "interstitial": "ca-app-pub-5594088118480842/1586560043",
+    "rewarded": "ca-app-pub-5594088118480842/6455743344"
+  },
   "react-native-google-mobile-ads": {
-    "android_app_id": "ca-app-pub-3940256099942544~3347511713",
+    "android_app_id": "ca-app-pub-5594088118480842~7303433929",
     "ios_app_id": "ca-app-pub-3940256099942544~1458002511",
     "delay_app_measurement_init": true
   }

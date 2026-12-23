@@ -72,6 +72,21 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def uploadCredentials = new Properties()
+def uploadCredentialsFile = file('credentials.txt')
+if (uploadCredentialsFile.isFile()) {
+    uploadCredentialsFile.withInputStream { uploadCredentials.load(it) }
+}
+def uploadValue = { name ->
+    providers.environmentVariable(name).orElse(providers.gradleProperty(name))
+        .getOrElse(uploadCredentials.getProperty(name, ''))
+}
+def uploadStore = uploadValue('BLOCKPATCH_UPLOAD_STORE_FILE')
+def uploadStorePassword = uploadValue('BLOCKPATCH_UPLOAD_STORE_PASSWORD')
+def uploadAlias = uploadValue('BLOCKPATCH_UPLOAD_KEY_ALIAS')
+def uploadKeyPassword = uploadValue('BLOCKPATCH_UPLOAD_KEY_PASSWORD')
+def hasUploadSigning = [uploadStore, uploadStorePassword, uploadAlias, uploadKeyPassword].every { it }
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -86,6 +101,15 @@ android {
         versionName "1.0"
     }
     signingConfigs {
+        if (hasUploadSigning) {
+            release {
+                storeType 'PKCS12'
+                storeFile file(uploadStore)
+                storePassword uploadStorePassword
+                keyAlias uploadAlias
+                keyPassword uploadKeyPassword
+            }
+        }
         debug {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -98,9 +122,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            if (hasUploadSigning) signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -110,6 +132,7 @@ android {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation("com.google.android.play:app-update:2.1.0")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

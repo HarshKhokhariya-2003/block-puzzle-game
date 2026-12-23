@@ -7,7 +7,7 @@ import type { RootStackParamList } from '../types/navigation';
 import { GameBackground } from '../components/game/GameBackground';
 import { GameOverOverlay } from '../components/modals/GameOverOverlay';
 import { GameHUD } from '../components/game/GameHUD';
-import { RewardedAdPreview } from '../components/game/RewardedAdPreview';
+import { FullscreenAdPreview } from '../components/game/FullscreenAdPreview';
 import { PrimaryButton } from '../components/common/PrimaryButton';
 import { BoardCanvas } from '../game/rendering/BoardCanvas';
 import { ShapeRenderer } from '../game/rendering/ShapeRenderer';
@@ -41,6 +41,7 @@ export function DevPreviewScreen({ navigation }: Props) {
     [width, height, insets.top, insets.bottom],
   );
   const [tab, setTab] = useState<Tab>('Board');
+  const [adFormat, setAdFormat] = useState<'rewarded' | 'interstitial'>('rewarded');
   const [presetIdx, setPresetIdx] = useState(1);
   const [shapeIdx, setShapeIdx] = useState(0);
   const [colorIdx, setColorIdx] = useState(0);
@@ -208,7 +209,15 @@ export function DevPreviewScreen({ navigation }: Props) {
           </>
         )}
 
-        {tab === 'Ads' && <RewardedAdPreview />}
+        {tab === 'Ads' && (
+          <>
+            <View style={styles.row}>
+              <Chip label="Rewarded" active={adFormat === 'rewarded'} onPress={() => setAdFormat('rewarded')} />
+              <Chip label="Interstitial" active={adFormat === 'interstitial'} onPress={() => setAdFormat('interstitial')} />
+            </View>
+            <FullscreenAdPreview key={adFormat} format={adFormat} />
+          </>
+        )}
         <PrimaryButton label="Back" variant="secondary" onPress={() => navigation.goBack()} />
       </ScrollView>
       {showResults && (

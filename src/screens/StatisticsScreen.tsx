@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
+import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -11,7 +11,7 @@ import { useStatsStore } from '../store/statsStore';
 import { formatDuration } from '../utils/format';
 import { colors, spacing, typography } from '../theme';
 import { cabinetStyles } from '../theme/cabinetStyles';
-import { prepareTestAds } from '../services/ads/testAds';
+import { adRequestOptions, adUnit, useAdConsent } from '../services/ads/adMob';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Statistics'>;
 
@@ -19,14 +19,9 @@ export function StatisticsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const focused = useIsFocused();
-  const [canShowAd, setCanShowAd] = useState(false);
+  const canShowAd = useAdConsent(state => state.allowed);
+  const unitId = adUnit('banner');
   const [adFailed, setAdFailed] = useState(false);
-  useEffect(() => {
-    if (!focused || !__DEV__) return;
-    let active = true;
-    prepareTestAds().then(allowed => { if (active) setCanShowAd(allowed); });
-    return () => { active = false; };
-  }, [focused]);
   const s = useStatsStore();
   const rows: [string, string][] = [
     ['Best score', s.bestScore.toLocaleString()],
@@ -53,10 +48,10 @@ export function StatisticsScreen({ navigation }: Props) {
           ))}
         </View>
       </ScrollView>
-      {focused && canShowAd && !adFailed && width - insets.left - insets.right >= 320 && (
+      {focused && unitId && canShowAd && !adFailed && width - insets.left - insets.right >= 320 && (
         <View style={[styles.ad, { paddingBottom: insets.bottom + spacing.sm }]}>
-          <BannerAd unitId={TestIds.BANNER} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-            requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+          <BannerAd unitId={unitId} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+            requestOptions={adRequestOptions}
             onAdFailedToLoad={() => setAdFailed(true)} />
         </View>
       )}

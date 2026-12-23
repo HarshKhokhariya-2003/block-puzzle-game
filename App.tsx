@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StatusBar, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { RootNavigator } from './src/navigation';
 import { colors } from './src/theme';
+import { initializeAds } from './src/services/ads/adMob';
 
 const navTheme = {
   ...DarkTheme,
@@ -12,6 +13,7 @@ const navTheme = {
 };
 
 export default function App() {
+  useEffect(() => { initializeAds(); }, []);
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>

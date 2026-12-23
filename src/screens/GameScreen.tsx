@@ -18,6 +18,7 @@ import { useGameFeedback } from '../hooks/useGameFeedback';
 import { resultsDelay } from '../game/animations/animationManager';
 import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { useSecondChanceAd } from '../hooks/useSecondChanceAd';
+import { useReplayInterstitial } from '../hooks/useReplayInterstitial';
 import { useGameStore } from '../store/gameStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { dailySeed, localDateKey } from '../game/daily';
@@ -58,6 +59,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   const { width, height } = useWindowDimensions();
   const mode = route.params?.mode ?? 'classic';
   const secondChance = useSecondChanceAd(mode === 'classic');
+  const interstitial = useReplayInterstitial(mode === 'classic');
   const timed = mode === 'timed';
   // The grid size follows the active game: 8 for classic, 9..20 for a custom game.
   const gridCells = useGameStore(s => s.board.length);
@@ -110,7 +112,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   const trayBottom = insets.top + layout.headerHeight + layout.gap
     + layout.boardSize + Math.round(layout.gap * 0.35) + layout.trayHeight;
   const bannerBottom = insets.bottom + GAMEPLAY_BANNER_BOTTOM_GAP;
-  const showGameplayBanner = __DEV__ && focused && ready
+  const showGameplayBanner = focused && ready
     && width - insets.left - insets.right >= GAMEPLAY_BANNER_WIDTH
     && height - bannerBottom - GAMEPLAY_BANNER_HEIGHT - trayBottom >= GAMEPLAY_BANNER_TRAY_GAP;
 
@@ -173,6 +175,10 @@ function ActiveGameScreen({ navigation, route }: Props) {
     resumedAtMove.current = 0;
     resetGame();
   }, [resetGame]);
+  const replay = () => {
+    if (mode === 'classic' && !useGameStore.getState().secondChanceUsed) interstitial.replay(restart);
+    else restart();
+  };
   // Settings pauses the run first, so the clock and moves stop while the menu is open.
   const openSettings = useCallback(() => {
     pauseRun();
@@ -187,7 +193,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   // Android hardware back: pause during play, resume when already paused.
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (secondChance.showing) return true;
+      if (secondChance.showing || interstitial.showing) return true;
       const phase = useGameStore.getState().phase;
       if (phase === 'gameOver') goHome();
       else if (phase === 'paused') resumeGame();
@@ -195,7 +201,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
       return true;
     });
     return () => sub.remove();
-  }, [goHome, pauseRun, resumeGame, secondChance.showing]));
+  }, [goHome, interstitial.showing, pauseRun, resumeGame, secondChance.showing]));
 
   return (
     <GameBackground ambient={focused && ready && !lowEffects}>
@@ -227,9 +233,9 @@ function ActiveGameScreen({ navigation, route }: Props) {
           title={timeUp ? 'Time\u2019s up' : daily ? 'Daily complete' : 'Game over'}
           note={daily ? 'Come back tomorrow for a new challenge.' : undefined}
           canRestart={!daily}
-          onSecondChance={rewardPending && secondChance.canOffer ? secondChance.show : undefined}
-          adShowing={secondChance.showing}
-          score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={restart} onHome={goHome}
+          onSecondChance={rewardPending && secondChance.canOffer && !interstitial.showing ? secondChance.show : undefined}
+          adShowing={secondChance.showing || interstitial.showing}
+          score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={replay} onHome={goHome}
         />
       )}
     </GameBackground>

@@ -9,6 +9,7 @@ import { PrimaryButton } from '../components/common/PrimaryButton';
 import { PreferencesPanel } from '../components/common/PreferencesPanel';
 import { useSettingsStore } from '../store/settingsStore';
 import { useStatsStore } from '../store/statsStore';
+import { showAdPrivacyOptions, useAdConsent } from '../services/ads/adMob';
 import { colors, spacing, typography } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
@@ -17,6 +18,7 @@ export function SettingsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const resetSettings = useSettingsStore(s => s.resetSettings);
   const resetStats = useStatsStore(s => s.resetStats);
+  const hasAdPrivacyOptions = useAdConsent(state => state.privacyOptionsRequired);
 
   const confirmReset = () =>
     Alert.alert('Reset progress?', 'This clears your best score, statistics and settings. It cannot be undone.', [
@@ -40,6 +42,10 @@ export function SettingsScreen({ navigation }: Props) {
           <View style={styles.spacer} />
         </View>
         <PreferencesPanel />
+        {hasAdPrivacyOptions && (
+          <PrimaryButton label="Ad privacy options" variant="secondary"
+            onPress={() => { showAdPrivacyOptions().catch(() => Alert.alert('Ad privacy options unavailable')); }} />
+        )}
         <PrimaryButton label="Reset progress" variant="secondary" onPress={confirmReset} />
       </ScrollView>
     </GradientBackground>

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AdEventType, RewardedAd, RewardedAdEventType, TestIds } from 'react-native-google-mobile-ads';
-import { prepareTestAds } from '../services/ads/testAds';
+import { AdEventType, RewardedAd, RewardedAdEventType } from 'react-native-google-mobile-ads';
+import { adRequestOptions, adUnit, useAdConsent } from '../services/ads/adMob';
 import type { SavedGame } from '../services/persistence/savedGame';
 import { useGameStore } from '../store/gameStore';
 
 export function useSecondChanceAd(enabled: boolean) {
+  const allowed = useAdConsent(state => state.allowed);
+  const unitId = adUnit('rewarded');
   const ad = useRef<RewardedAd | null>(null);
   const pending = useRef<SavedGame | null>(null);
   const busy = useRef(false);
@@ -12,9 +14,9 @@ export function useSecondChanceAd(enabled: boolean) {
   const [showing, setShowing] = useState(false);
 
   useEffect(() => {
-    if (!enabled || !__DEV__) return;
-    const rewarded = RewardedAd.createForAdRequest(TestIds.REWARDED, { requestNonPersonalizedAdsOnly: true });
-    let active = true;
+    if (!enabled || !allowed || !unitId) return;
+    setReady(false);
+    const rewarded = RewardedAd.createForAdRequest(unitId, adRequestOptions);
     ad.current = rewarded;
     const off = rewarded.addAdEventsListener(({ type }) => {
       switch (type) {
@@ -41,20 +43,20 @@ export function useSecondChanceAd(enabled: boolean) {
           break;
       }
     });
-    prepareTestAds().then(allowed => { if (allowed && active) rewarded.load(); });
+    rewarded.load();
     return () => {
-      active = false;
       off();
+      rewarded.destroy();
       ad.current = null;
       pending.current = null;
       busy.current = false;
     };
-  }, [enabled]);
+  }, [allowed, enabled, unitId]);
 
   const show = useCallback(() => {
     const rewarded = ad.current;
     const save = useGameStore.getState().savedGame;
-    if (!rewarded?.loaded || busy.current || save?.state.phase !== 'gameOver') return;
+    if (!useAdConsent.getState().allowed || !rewarded?.loaded || busy.current || save?.state.phase !== 'gameOver') return;
     busy.current = true;
     pending.current = save;
     setReady(false);
@@ -68,5 +70,5 @@ export function useSecondChanceAd(enabled: boolean) {
     });
   }, []);
 
-  return { canOffer: enabled && ready, showing: enabled && showing, show };
+  return { canOffer: enabled && allowed && ready, showing: enabled && allowed && showing, show };
 }

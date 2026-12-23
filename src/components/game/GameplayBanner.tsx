@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
-import { prepareTestAds } from '../../services/ads/testAds';
+import { BannerAd, BannerAdSize } from 'react-native-google-mobile-ads';
+import { adRequestOptions, adUnit, useAdConsent } from '../../services/ads/adMob';
 
 export const GAMEPLAY_BANNER_WIDTH = 320;
 export const GAMEPLAY_BANNER_HEIGHT = 50;
@@ -9,19 +9,15 @@ export const GAMEPLAY_BANNER_BOTTOM_GAP = 6;
 export const GAMEPLAY_BANNER_TRAY_GAP = 24;
 
 export function GameplayBanner({ bottom }: { bottom: number }) {
-  const [allowed, setAllowed] = useState(false);
+  const allowed = useAdConsent(state => state.allowed);
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let active = true;
-    prepareTestAds().then(ready => { if (active) setAllowed(ready); });
-    return () => { active = false; };
-  }, []);
-  if (!__DEV__ || !allowed || failed) return null;
+  const unitId = adUnit('banner');
+  if (!unitId || !allowed || failed) return null;
 
   return (
     <View pointerEvents="box-none" style={[styles.footer, { bottom }]}>
-      <BannerAd unitId={TestIds.BANNER} size={BannerAdSize.BANNER}
-        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+      <BannerAd unitId={unitId} size={BannerAdSize.BANNER}
+        requestOptions={adRequestOptions}
         onAdFailedToLoad={() => setFailed(true)} />
     </View>
   );
