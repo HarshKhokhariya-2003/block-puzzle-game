@@ -1,6 +1,8 @@
-﻿# BlockPuzzleGame
+# Blockpatch
 
-BlockPuzzleGame is a mobile block puzzle for Android and iOS. Drag colorful shapes from the tray onto a grid, fill complete rows or columns to clear them, and keep space open for the next set of pieces. Clear lines on consecutive moves to build a combo and chase a higher score.
+Blockpatch is a drag-and-drop block puzzle for Android and iOS. Place colorful shapes on a grid to clear full rows and columns, and clear lines on consecutive moves to build a combo. Play at your own pace in Classic, try the Daily puzzle, race the two-minute timer, or customize your board size and difficulty.
+
+[Official Blockpatch website](https://blockpatch-puzzle.lustrousthistle8.chatgpt.site/)
 
 ## Game modes
 
@@ -19,7 +21,15 @@ BlockPuzzleGame is a mobile block puzzle for Android and iOS. Drag colorful shap
 
 ## Common questions
 
-### Does BlockPuzzleGame have a tutorial?
+### How do combos work in Blockpatch?
+
+A line clear starts a combo. Clear at least one row or column on your next placement to keep it going. A placement that clears no lines ends the streak.
+
+### How does the Daily puzzle work?
+
+Blockpatch uses the date on your device to select a fixed piece sequence. Players on the same local calendar date get the same sequence.
+
+### Does Blockpatch have a tutorial?
 
 Yes. The first new Classic game offers a skippable, one-move tutorial. You drag a piece into a highlighted gap and see the row clear. The practice move does not count toward your scores or statistics.
 
@@ -30,6 +40,10 @@ Yes. Settings include reduced motion, low effects mode, sound effects, backgroun
 ### Can I resume a Classic game later?
 
 Yes. If a Classic game is saved, **Continue** on the home screen reopens it. Starting a new Classic game from Home asks for confirmation before replacing the saved run.
+
+## App store listing
+
+See the [Blockpatch store listing copy](docs/store-listing.md) for the title, descriptions, and platform-specific fields.
 
 ## Build from source
 

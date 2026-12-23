@@ -6,6 +6,10 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../types/navigation';
 import { GameBackground } from '../components/game/GameBackground';
 import { GameHUD } from '../components/game/GameHUD';
+import {
+  GameplayBanner, GAMEPLAY_BANNER_BOTTOM_GAP, GAMEPLAY_BANNER_HEIGHT,
+  GAMEPLAY_BANNER_TRAY_GAP, GAMEPLAY_BANNER_WIDTH,
+} from '../components/game/GameplayBanner';
 import { PauseOverlay } from '../components/modals/PauseOverlay';
 import { GameInteractionLayer } from '../components/game/GameInteractionLayer';
 import { GameOverOverlay } from '../components/modals/GameOverOverlay';
@@ -13,6 +17,7 @@ import { computeGameLayout } from '../game/layout/boardLayout';
 import { useGameFeedback } from '../hooks/useGameFeedback';
 import { resultsDelay } from '../game/animations/animationManager';
 import { useMotionEnabled } from '../hooks/useMotionEnabled';
+import { useSecondChanceAd } from '../hooks/useSecondChanceAd';
 import { useGameStore } from '../store/gameStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { dailySeed, localDateKey } from '../game/daily';
@@ -54,6 +59,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const mode = route.params?.mode ?? 'classic';
+  const secondChance = useSecondChanceAd(mode === 'classic');
   const timed = mode === 'timed';
   // The grid size follows the active game: 8 for classic, 9..20 for a custom game.
   const gridCells = useGameStore(s => s.board.length);
@@ -83,6 +89,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   const paused = useGameStore(s => s.phase === 'paused');
   const ready = useGameStore(s => s.phase === 'ready');
   const gameOver = useGameStore(s => s.phase === 'gameOver');
+  const rewardPending = useGameStore(s => s.savedGame?.state.phase === 'gameOver');
   const lines = useGameStore(s => s.linesCleared);
   const maxCombo = useGameStore(s => s.maxCombo);
   const newBest = useGameStore(s => s.newBest);
@@ -97,11 +104,17 @@ function ActiveGameScreen({ navigation, route }: Props) {
   }, [pauseGame]);
   const commitMove = useCallback((slot: number, row: number, col: number) => {
     advanceTimer.current?.();
-    return placeBlock(slot, row, col);
-  }, [placeBlock]);
+    return placeBlock(slot, row, col, secondChance.canOffer);
+  }, [placeBlock, secondChance.canOffer]);
   const lowEffects = useSettingsStore(s => s.lowEffects);
   const focused = useIsFocused();
   const motion = useMotionEnabled();
+  const trayBottom = insets.top + layout.headerHeight + layout.gap
+    + layout.boardSize + Math.round(layout.gap * 0.35) + layout.trayHeight;
+  const bannerBottom = insets.bottom + GAMEPLAY_BANNER_BOTTOM_GAP;
+  const showGameplayBanner = __DEV__ && mode === 'classic' && focused && ready
+    && width - insets.left - insets.right >= GAMEPLAY_BANNER_WIDTH
+    && height - bannerBottom - GAMEPLAY_BANNER_HEIGHT - trayBottom >= GAMEPLAY_BANNER_TRAY_GAP;
 
   const resume = route.params?.resume ?? false;
   const daily = mode === 'daily';
@@ -168,6 +181,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
     navigation.navigate('Settings');
   }, [navigation, pauseRun]);
   const goHome = useCallback(() => {
+    useGameStore.getState().finalizeGameOver();
     saveProgress();
     navigation.popTo('Home');
   }, [navigation, saveProgress]);
@@ -175,6 +189,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
   // Android hardware back: pause during play, resume when already paused.
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (secondChance.showing) return true;
       const phase = useGameStore.getState().phase;
       if (phase === 'gameOver') goHome();
       else if (phase === 'paused') resumeGame();
@@ -182,7 +197,7 @@ function ActiveGameScreen({ navigation, route }: Props) {
       return true;
     });
     return () => sub.remove();
-  }, [goHome, pauseRun, resumeGame]));
+  }, [goHome, pauseRun, resumeGame, secondChance.showing]));
 
   return (
     <GameBackground ambient={focused && ready && !lowEffects}>
@@ -207,12 +222,15 @@ function ActiveGameScreen({ navigation, route }: Props) {
           />
         </View>
       </View>
+      {showGameplayBanner && <GameplayBanner bottom={bannerBottom} />}
       {paused && <PauseOverlay onResume={resumeGame} onRestart={restart} onHome={goHome} canRestart={!daily} />}
-      {showGameOver && (
+      {gameOver && showGameOver && (
         <GameOverOverlay
           title={timeUp ? 'Time\u2019s up' : daily ? 'Daily complete' : 'Game over'}
           note={daily ? 'Come back tomorrow for a new challenge.' : undefined}
           canRestart={!daily}
+          onSecondChance={rewardPending && secondChance.canOffer ? secondChance.show : undefined}
+          adShowing={secondChance.showing}
           score={score} best={best} lines={lines} combo={maxCombo} newBest={newBest} onRestart={restart} onHome={goHome}
         />
       )}

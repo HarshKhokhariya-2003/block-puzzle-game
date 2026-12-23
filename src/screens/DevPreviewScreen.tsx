@@ -7,6 +7,7 @@ import type { RootStackParamList } from '../types/navigation';
 import { GameBackground } from '../components/game/GameBackground';
 import { GameOverOverlay } from '../components/modals/GameOverOverlay';
 import { GameHUD } from '../components/game/GameHUD';
+import { RewardedAdPreview } from '../components/game/RewardedAdPreview';
 import { PrimaryButton } from '../components/common/PrimaryButton';
 import { BoardCanvas } from '../game/rendering/BoardCanvas';
 import { ShapeRenderer } from '../game/rendering/ShapeRenderer';
@@ -25,8 +26,8 @@ import { useMotionEnabled } from '../hooks/useMotionEnabled';
 import { colors, radii, spacing } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DevPreview'>;
-type Tab = 'Shapes' | 'Board' | 'Ghost' | 'Score';
-const TABS: Tab[] = ['Shapes', 'Board', 'Ghost', 'Score'];
+type Tab = 'Shapes' | 'Board' | 'Ghost' | 'Score' | 'Ads';
+const TABS: Tab[] = ['Shapes', 'Board', 'Ghost', 'Score', 'Ads'];
 
 /**
  * DEVELOPMENT ONLY: registered in the navigator only when __DEV__ is true, so it is not part
@@ -207,6 +208,7 @@ export function DevPreviewScreen({ navigation }: Props) {
           </>
         )}
 
+        {tab === 'Ads' && <RewardedAdPreview />}
         <PrimaryButton label="Back" variant="secondary" onPress={() => navigation.goBack()} />
       </ScrollView>
       {showResults && (

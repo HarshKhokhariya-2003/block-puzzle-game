@@ -21,6 +21,7 @@ interface Props {
 /** The dominant call to action: a gradient face with a solid lip, a slow idle breath and a spring press. */
 export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, width = 280, disabled = false }: Props) {
   const { height, gradient, lip, breatheScale, breatheMs } = homeTokens.play;
+  const faceHeight = height - 7;
   const motion = useMotionEnabled();
   const focused = useIsFocused();
   const hapticsOn = useSettingsStore(s => s.haptics);
@@ -68,13 +69,13 @@ export const PlayButton = React.memo(function PlayButtonImpl({ label, onPress, w
     >
       <Animated.View style={[styles.shell, { width, height, borderRadius: height / 2, backgroundColor: lip }, disabled && styles.disabled, style]}>
         <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-          <RoundedRect x={0} y={0} width={width} height={height - 7} r={(height - 7) / 2}>
+          <RoundedRect x={0} y={0} width={width} height={faceHeight} r={faceHeight / 2}>
             <LinearGradient start={vec(0, 0)} end={vec(0, height)} colors={[...gradient]} />
           </RoundedRect>
         </Canvas>
         <View style={styles.gloss} pointerEvents="none" />
         <Animated.View style={[styles.shine, shineStyle]} pointerEvents="none" />
-        <View style={styles.row}>
+        <View style={[styles.row, { height: faceHeight }]}>
           <Icon name="play" size={24} color={cabinet.buttonInk} />
           <Text style={styles.label}>{label}</Text>
         </View>
@@ -88,6 +89,6 @@ const styles = StyleSheet.create({
   shell: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', shadowColor: '#FF8A2B', shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   gloss: { position: 'absolute', top: 6, left: 18, right: 18, height: '30%', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.22)' },
   shine: { position: 'absolute', top: -10, bottom: -10, width: 46, backgroundColor: 'rgba(255,255,255,0.35)' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  label: { color: cabinet.buttonInk, fontSize: 20, fontWeight: '900', letterSpacing: 2, fontFamily: typography.family },
+  row: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  label: { color: cabinet.buttonInk, fontSize: 20, fontWeight: '900', letterSpacing: 2, fontFamily: typography.family, includeFontPadding: false },
 });

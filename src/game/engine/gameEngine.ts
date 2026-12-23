@@ -21,7 +21,8 @@ import { placeShape } from './placement';
 import { clearCompletedLines } from './lineClear';
 import { scoreMove } from './scoring';
 import { generateTray } from './generator';
-import { isGameOver } from './gameOver';
+import { canAnyPieceFit, isGameOver } from './gameOver';
+import { requireShape } from '../shapes/registry';
 import { createRng } from './random';
 
 export interface EngineConfig {
@@ -38,6 +39,21 @@ export function engineConfigFor(difficulty: Difficulty | null): EngineConfig {
 
 function appendRecent(recent: ReadonlyArray<string>, tray: ReadonlyArray<Piece>, window: number): string[] {
   return [...recent, ...tray.map(p => p.shape.id)].slice(-window);
+}
+
+/** Refresh a blocked Classic tray once, preserving the board and score. */
+export function rewardSecondChance(state: GameState): GameState | null {
+  if (state.mode !== 'classic' || state.phase !== 'gameOver' || state.secondChanceUsed
+    || !state.board.some(row => row.includes(null))) return null;
+  const rng = createRng(state.rngState);
+  const config = engineConfigFor(state.difficulty).generator;
+  const tray = generateTray({ board: state.board, score: state.score, rng, recentShapeIds: state.recentShapeIds, config });
+  if (!canAnyPieceFit(state.board, tray)) tray[0] = { shape: requireShape('dot_0'), color: tray[0]!.color };
+  return {
+    ...state, tray, phase: 'ready', secondChanceUsed: true, combo: 0,
+    trayCount: state.trayCount + 1, rngState: rng.state(),
+    recentShapeIds: appendRecent(state.recentShapeIds, tray, config.recentWindow),
+  };
 }
 
 /**

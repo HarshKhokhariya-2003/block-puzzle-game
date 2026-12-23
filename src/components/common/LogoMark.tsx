@@ -6,6 +6,7 @@ import Animated, {
   withDelay,
   withSpring,
 } from 'react-native-reanimated';
+import { APP_NAME, APP_WORDMARK } from '../../constants';
 import { colors, radii, springs, typography } from '../../theme';
 import { useMotionEnabled } from '../../hooks/useMotionEnabled';
 
@@ -41,10 +42,10 @@ export function LogoMark({ tileSize = 56, showWordmark = true }: { tileSize?: nu
         ))}
       </View>
       {showWordmark && (
-        <>
-          <Text style={styles.word}>BLOCK</Text>
-          <Text style={[styles.word, styles.word2]}>PUZZLE</Text>
-        </>
+        <View style={styles.wrap} accessible accessibilityRole="header" accessibilityLabel={APP_NAME}>
+          <Text style={styles.word}>{APP_WORDMARK[0]}</Text>
+          <Text style={[styles.word, styles.word2]}>{APP_WORDMARK[1]}</Text>
+        </View>
       )}
     </View>
   );

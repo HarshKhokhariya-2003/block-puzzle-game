@@ -1,5 +1,5 @@
 {
-  "name": "BlockPuzzleGame",
+  "name": "blockpatch",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -20,6 +20,7 @@
     "react": "19.3.0",
     "react-native": "0.89.1",
     "react-native-gesture-handler": "^3.5.1",
+    "react-native-google-mobile-ads": "^17.6.1",
     "react-native-haptic-feedback": "^3.0.0",
     "react-native-nitro-modules": "^0.37.2",
     "react-native-nitro-sound": "^0.2.25",

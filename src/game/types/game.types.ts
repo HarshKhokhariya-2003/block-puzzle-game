@@ -39,6 +39,7 @@ export type Tray = ReadonlyArray<Piece | null>;
 
 export interface GameState {
   readonly mode: GameMode;
+  readonly secondChanceUsed?: true;
   /** Generator preset for custom games; null for the classic generator. */
   readonly difficulty: Difficulty | null;
   readonly phase: GamePhase;

@@ -33,8 +33,10 @@ function isColor(value: unknown): value is number {
 function playableState(state: GameState): GameState {
   const { mode, difficulty, board, tray, score, combo, maxCombo, linesCleared, blocksPlaced, piecesPlaced,
     moveCount, trayCount, seed, rngState, recentShapeIds } = state;
-  return { mode, difficulty, phase: 'ready', board, tray, score, combo, maxCombo, linesCleared, blocksPlaced,
-    piecesPlaced, moveCount, trayCount, seed, rngState, recentShapeIds };
+  return { mode, difficulty, phase: state.phase === 'gameOver' ? 'gameOver' : 'ready',
+    board, tray, score, combo, maxCombo, linesCleared, blocksPlaced,
+    piecesPlaced, moveCount, trayCount, seed, rngState, recentShapeIds,
+    ...(state.secondChanceUsed === true ? { secondChanceUsed: true as const } : {}) };
 }
 
 export function captureGame(
@@ -79,7 +81,10 @@ function decodeSave(raw: string): SavedGame | null {
   if (!tray.some(Boolean) || !isCount(data.elapsedMs) ||
       (data.recordMove !== null && (!isCount(data.recordMove) || data.recordMove > (state.moveCount as number)))) return null;
   const restored = playableState({ ...state, tray, difficulty } as unknown as GameState);
-  if (isGameOver(restored.board, tray)) return null;
+  const blocked = isGameOver(restored.board, tray);
+  if (restored.phase === 'gameOver'
+    ? !blocked || restored.mode !== 'classic' || restored.secondChanceUsed || !restored.board.some(row => row.includes(null))
+    : blocked) return null;
   return { state: restored, elapsedMs: data.elapsedMs, recordMove: data.recordMove,
     timeLeftMs: state.mode === 'timed' ? timeLeftMs : null };
 }

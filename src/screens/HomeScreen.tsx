@@ -9,6 +9,7 @@ import { GradientBackground } from '../components/common/GradientBackground';
 import { FloatingBlocks } from '../components/common/FloatingBlocks';
 import { PrimaryButton } from '../components/common/PrimaryButton';
 import { Icon } from '../components/common/Icon';
+import { APP_NAME, APP_WORDMARK } from '../constants';
 import { Extruded3DText } from '../components/game/Extruded3DText';
 import { BoardHero } from '../components/home/BoardHero';
 import { PlayButton } from '../components/home/PlayButton';
@@ -25,6 +26,9 @@ import { cabinetStyles } from '../theme/cabinetStyles';
 import { GameConfirmation } from '../components/modals/GameConfirmation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
+
+const blockWordEntrance = FadeInDown.springify().damping(19).stiffness(180);
+const patchWordEntrance = FadeInUp.delay(110).springify().damping(17).stiffness(170);
 
 /**
  * The board illustration takes the spare height. Short screens can scroll to the last row.
@@ -98,9 +102,13 @@ export function HomeScreen({ navigation }: Props) {
     <GradientBackground>
       <FloatingBlocks />
       <ScrollView contentContainerStyle={[styles.screen, { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.lg }]}>
-        <Animated.View entering={enter(0)} style={styles.wordmark}>
-          <Extruded3DText text="BLOCK" fontSize={compact ? 30 : 40} face={colors.textPrimary} side="#354773" depth={7} />
-          <Extruded3DText text="PUZZLE" fontSize={compact ? 24 : 31} face={colors.accent} side="#99512A" depth={6} />
+        <Animated.View style={styles.wordmark} accessible accessibilityRole="header" accessibilityLabel={APP_NAME}>
+          <Animated.View entering={motion ? blockWordEntrance : undefined}>
+            <Extruded3DText text={APP_WORDMARK[0]} fontSize={compact ? 30 : 40} face={colors.textPrimary} side="#354773" depth={7} />
+          </Animated.View>
+          <Animated.View entering={motion ? patchWordEntrance : undefined}>
+            <Extruded3DText text={APP_WORDMARK[1]} fontSize={compact ? 24 : 31} face={colors.accent} side="#99512A" depth={6} />
+          </Animated.View>
         </Animated.View>
 
         {__DEV__ && (

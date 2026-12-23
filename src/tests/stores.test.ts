@@ -196,6 +196,36 @@ describe('game store', () => {
     await AsyncStorage.removeItem(STORAGE_KEYS.game);
   });
 
+  it('restores a pending Classic reward, replaces the tray once, and records the run once', async () => {
+    const game = useGameStore.getState();
+    game.startNewGame('classic', 50);
+    const initialGames = useStatsStore.getState().gamesPlayed;
+    useGameStore.setState({
+      board: boardFromRows(ISOLATED_HOLES),
+      tray: [{ shape: requireShape('dot_0'), color: 1 }, { shape: requireShape('sq2_0'), color: 2 }, null],
+    });
+    expect(game.placeBlock(0, 0, 0, true)).toMatchObject({ ok: true, gameOver: true });
+    expect(useStatsStore.getState().gamesPlayed).toBe(initialGames);
+    const pending = await readSavedGame();
+    expect(pending?.state.phase).toBe('gameOver');
+    useGameStore.setState({ savedGame: pending });
+    expect(game.continueSavedGame()).toBe(true);
+    expect(game.continueWithReward(pending!)).toBe(true);
+    expect(game.continueWithReward(pending!)).toBe(false);
+    const resumed = await readSavedGame();
+    expect(resumed?.state).toMatchObject({
+      phase: 'ready', secondChanceUsed: true, score: pending?.state.score, board: pending?.state.board,
+    });
+    useGameStore.setState({
+      board: boardFromRows(ISOLATED_HOLES),
+      tray: [{ shape: requireShape('dot_0'), color: 1 }, { shape: requireShape('sq2_0'), color: 2 }, null],
+    });
+    expect(game.placeBlock(0, 0, 0, true)).toMatchObject({ ok: true, gameOver: true });
+    game.finalizeGameOver();
+    expect(useStatsStore.getState().gamesPlayed).toBe(initialGames + 1);
+    expect(await readSavedGame()).toBeNull();
+  });
+
   it('pause blocks moves and resume restores them', () => {
     useGameStore.getState().startNewGame('classic', 2);
     useGameStore.getState().pauseGame();

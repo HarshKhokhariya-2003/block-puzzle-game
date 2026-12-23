@@ -3,6 +3,7 @@ import {
   createNewGame,
   engineConfigFor,
   executeMove,
+  rewardSecondChance,
   pauseGame as enginePause,
   resumeGame as engineResume,
   TIMED_DURATION_MS,
@@ -40,7 +41,9 @@ export interface NewGameOptions {
 interface GameActions {
   startNewGame: (mode?: GameMode, seed?: number, options?: NewGameOptions) => boolean;
   /** Runs the engine's move transaction. Returns the result so callers can react to it. */
-  placeBlock: (slot: number, row: number, col: number) => MoveResult;
+  placeBlock: (slot: number, row: number, col: number, offerSecondChance?: boolean) => MoveResult;
+  continueWithReward: (expectedSave: SavedGame) => boolean;
+  finalizeGameOver: () => void;
   /** Counts down a timed run by `deltaMs`; the run ends when the time runs out. */
   tickTimed: (deltaMs: number) => void;
   resetGame: () => void;
@@ -64,6 +67,7 @@ function freshGame(mode: GameMode, seed: number, options: NewGameOptions = {}): 
   const difficulty = options.difficulty ?? null;
   return {
     ...createNewGame(seed, mode, engineConfigFor(difficulty), options.boardSize, difficulty),
+    secondChanceUsed: undefined,
     bestScore: useStatsStore.getState().bestScore,
     startedAt: Date.now(),
     lastMove: null,
@@ -102,6 +106,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const daily = useDailyStore.getState();
     const today = localDateKey();
     if (mode === 'daily' && today in daily.results) return false;
+    get().finalizeGameOver();
     const next = freshGame(mode, seed, options);
     if (mode === 'daily') daily.markStarted(today);
     const savedGame = captureGame(next, next.startedAt, null, next.timeLeftMs);
@@ -120,6 +125,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
     set({
       ...saved.state,
+      secondChanceUsed: saved.state.secondChanceUsed,
       startedAt: Date.now() - saved.elapsedMs,
       bestScore: Math.max(saved.state.score, useStatsStore.getState().bestScore),
       recordMove: saved.recordMove,
@@ -127,7 +133,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastMove: null,
       lastClear: null,
       recorded: false,
-      newBest: false,
+      newBest: saved.state.phase === 'gameOver' && saved.state.score > useStatsStore.getState().bestScore,
     });
     return true;
   },
@@ -140,7 +146,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     writeSavedGame(savedGame);
   },
 
-  placeBlock: (slot, row, col) => {
+  placeBlock: (slot, row, col, offerSecondChance = false) => {
     const current = get();
     const result = executeMove(current, slot, row, col, current.moveCount);
     if (!result.ok) return result;
@@ -148,7 +154,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const savedBest = useStatsStore.getState().bestScore;
     const previousBest = Math.max(current.bestScore, savedBest);
     const recordMove = current.recordMove ?? (savedBest > 0 && state.score > previousBest ? state.moveCount : null);
-    const savedGame = state.phase === 'gameOver' ? null : captureGame(state, current.startedAt, recordMove, current.timeLeftMs);
+    const pendingReward = offerSecondChance && state.phase === 'gameOver'
+      && state.mode === 'classic' && !state.secondChanceUsed && state.board.some(cells => cells.includes(null));
+    const savedGame = state.phase === 'gameOver' && !pendingReward
+      ? null : captureGame(state, current.startedAt, recordMove, current.timeLeftMs);
     set({
       ...state,
       savedGame,
@@ -159,11 +168,30 @@ export const useGameStore = create<GameStore>((set, get) => ({
       lastClear: result.linesCleared > 0 ? result : current.lastClear,
     });
     writeSavedGame(savedGame);
-    if (state.phase === 'gameOver' && !current.recorded) {
+    if (state.phase === 'gameOver' && !pendingReward && !current.recorded) {
       recordFinishedGame(state, current.startedAt);
       set({ recorded: true });
     }
     return result;
+  },
+
+  continueWithReward: expectedSave => {
+    const current = get();
+    if (current.recorded || current.savedGame !== expectedSave || expectedSave.state.phase !== 'gameOver') return false;
+    const next = rewardSecondChance(current);
+    if (!next) return false;
+    const savedGame = captureGame(next, current.startedAt, current.recordMove);
+    set({ ...next, savedGame, newBest: false, lastMove: null, lastClear: null });
+    writeSavedGame(savedGame);
+    return true;
+  },
+
+  finalizeGameOver: () => {
+    const { savedGame } = get();
+    if (!savedGame || savedGame.state.phase !== 'gameOver') return;
+    set({ recorded: true, savedGame: null });
+    recordFinishedGame(savedGame.state, Date.now() - savedGame.elapsedMs);
+    writeSavedGame(null);
   },
 
   tickTimed: deltaMs => {

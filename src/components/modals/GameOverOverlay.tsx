@@ -20,9 +20,14 @@ interface Props {
   newBest: boolean;
   onRestart: () => void;
   onHome: () => void;
+  onSecondChance?: () => void;
+  adShowing?: boolean;
 }
 
-export function GameOverOverlay({ title = 'Game over', note, canRestart = true, score, best, lines, combo, newBest, onRestart, onHome }: Props) {
+export function GameOverOverlay({
+  title = 'Game over', note, canRestart = true, score, best, lines, combo, newBest,
+  onRestart, onHome, onSecondChance, adShowing = false,
+}: Props) {
   return (
     <GameDialog>
       <Text accessibilityRole="header" style={styles.title}>{title}</Text>
@@ -34,7 +39,7 @@ export function GameOverOverlay({ title = 'Game over', note, canRestart = true, 
         </View>
       )}
       <View style={[cabinetStyles.well, styles.result]}>
-        <Text style={styles.label}>Final score</Text>
+        <Text style={styles.label}>{onSecondChance || adShowing ? 'Score' : 'Final score'}</Text>
         <Text style={styles.score}>{score.toLocaleString()}</Text>
         <Text style={styles.best}>Best {best.toLocaleString()}</Text>
       </View>
@@ -42,8 +47,14 @@ export function GameOverOverlay({ title = 'Game over', note, canRestart = true, 
         <View style={[cabinetStyles.well, styles.stat]}><Text style={styles.value}>{lines}</Text><Text style={styles.label}>Lines cleared</Text></View>
         <View style={[cabinetStyles.well, styles.stat]}><Text style={styles.value}>{combo}</Text><Text style={styles.label}>Best combo</Text></View>
       </View>
-      {canRestart && <PrimaryButton label="Play again" onPress={onRestart} />}
-      <PrimaryButton label="Home" variant="secondary" onPress={onHome} />
+      {onSecondChance && (
+        <>
+          <Text style={styles.note}>Get one fresh tray and keep your score.</Text>
+          <PrimaryButton label="Watch ad to continue" onPress={onSecondChance} />
+        </>
+      )}
+      {canRestart && <PrimaryButton label="Play again" onPress={onRestart} disabled={adShowing} />}
+      <PrimaryButton label="Home" variant="secondary" onPress={onHome} disabled={adShowing} />
     </GameDialog>
   );
 }
